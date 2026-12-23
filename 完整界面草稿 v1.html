@@ -1,0 +1,2279 @@
+<!doctype html>
+<html lang="zh-CN" data-platform="windows" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>灵魂便签 · 完整界面草稿 v1</title>
+  <style>
+    :root {
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+      --panel-bg: #f2eee8;
+      --panel-surface: #fbf8f3;
+      --panel-text: #2b241e;
+      --panel-soft: #605347;
+      --panel-muted: #73665a;
+      --panel-line: rgba(52, 36, 20, 0.12);
+      --panel-accent: #a9582b;
+      --panel-accent-soft: rgba(169, 88, 43, 0.11);
+
+      --surface: #fbf9f5;
+      --surface-2: #f4f0ea;
+      --surface-3: #eae4da;
+      --text: #29221c;
+      --text-soft: #5d5247;
+      --muted: #786c60;
+      --line: rgba(52, 36, 20, 0.12);
+      --line-strong: rgba(52, 36, 20, 0.22);
+      --accent: #a9582b;
+      --accent-strong: #93491f;
+      --accent-soft: rgba(169, 88, 43, 0.11);
+      --accent-line: rgba(169, 88, 43, 0.32);
+      --danger: #ab3933;
+      --danger-soft: rgba(171, 57, 51, 0.11);
+      --success: #3e754b;
+      --shadow-window: 0 30px 72px rgba(38, 25, 14, 0.24), 0 3px 8px rgba(38, 25, 14, 0.1), 0 0 0 1px rgba(40, 25, 10, 0.07);
+
+      color-scheme: light;
+    }
+
+    html[data-theme="dark"] {
+      --panel-bg: #191614;
+      --panel-surface: #221e1a;
+      --panel-text: #f0e8df;
+      --panel-soft: #c9bdb0;
+      --panel-muted: #a99b8c;
+      --panel-line: rgba(255, 238, 220, 0.12);
+      --panel-accent: #e9a36e;
+      --panel-accent-soft: rgba(233, 163, 110, 0.13);
+
+      --surface: #25211e;
+      --surface-2: #2d2824;
+      --surface-3: #37312c;
+      --text: #f1e9df;
+      --text-soft: #c8bcaf;
+      --muted: #a99b8c;
+      --line: rgba(255, 238, 220, 0.12);
+      --line-strong: rgba(255, 238, 220, 0.22);
+      --accent: #e9a36e;
+      --accent-strong: #f3b787;
+      --accent-soft: rgba(233, 163, 110, 0.13);
+      --accent-line: rgba(233, 163, 110, 0.32);
+      --danger: #ff9a91;
+      --danger-soft: rgba(255, 154, 145, 0.12);
+      --success: #93d4a0;
+      --shadow-window: 0 32px 82px rgba(0, 0, 0, 0.48), 0 4px 12px rgba(0, 0, 0, 0.26), 0 0 0 1px rgba(255, 255, 255, 0.04);
+
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button, input, textarea { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .icon {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .svg-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+    [hidden] { display: none !important; }
+
+    /* ---------- app shell ---------- */
+    .app-shell { display: flex; height: 100vh; min-height: 0; }
+
+    /* ---------- prototype control panel ---------- */
+    .prototype-panel {
+      width: 292px;
+      flex: 0 0 292px;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 22px 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      background: var(--panel-bg);
+      border-right: 1px solid var(--panel-line);
+      color: var(--panel-text);
+      scrollbar-width: thin;
+    }
+    .prototype-panel::-webkit-scrollbar { width: 8px; }
+    .prototype-panel::-webkit-scrollbar-thumb {
+      background: var(--panel-line);
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background-clip: padding-box;
+    }
+    .proto-head { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 2px; }
+    .proto-eyebrow {
+      margin: 0 0 4px;
+      color: var(--panel-muted);
+      font-size: 12px;
+      letter-spacing: 0.04em;
+    }
+    .proto-head h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.15; letter-spacing: -0.02em; }
+    .proto-lead { margin: 0; color: var(--panel-soft); font-size: 12.5px; line-height: 1.6; }
+    .proto-block { display: flex; flex-direction: column; gap: 8px; }
+    .proto-label {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--panel-soft);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .proto-label span:last-child { color: var(--panel-muted); font-weight: 400; font-size: 12px; text-align: right; }
+    .proto-seg {
+      display: flex;
+      gap: 2px;
+      padding: 3px;
+      background: var(--panel-surface);
+      border: 1px solid var(--panel-line);
+      border-radius: 10px;
+    }
+    .proto-seg button {
+      flex: 1;
+      height: 30px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--panel-muted);
+      font-size: 12.5px;
+      transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+    }
+    .proto-seg button:hover { color: var(--panel-text); background: var(--panel-accent-soft); }
+    .proto-seg button.is-active {
+      background: var(--panel-accent);
+      color: #fff;
+      box-shadow: 0 1px 2px rgba(40, 22, 8, 0.18);
+    }
+    html[data-theme="dark"] .proto-seg button.is-active { color: #2d1b0e; }
+    .proto-scenarios { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .proto-scenarios button {
+      height: 31px;
+      padding: 0 8px;
+      border: 1px solid var(--panel-line);
+      border-radius: 8px;
+      background: var(--panel-surface);
+      color: var(--panel-soft);
+      font-size: 12px;
+      transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+    }
+    .proto-scenarios button:hover { color: var(--panel-text); border-color: var(--panel-line); background: var(--panel-accent-soft); }
+    .proto-scenarios button.is-active { color: var(--panel-accent); border-color: var(--accent-line); background: var(--panel-accent-soft); }
+    .proto-h { margin: 0; font-size: 12px; font-weight: 600; color: var(--panel-soft); }
+    .proto-tips { margin: 0; padding: 0; list-style: none; counter-reset: tip; display: flex; flex-direction: column; gap: 7px; }
+    .proto-tips li {
+      counter-increment: tip;
+      position: relative;
+      padding-left: 23px;
+      color: var(--panel-soft);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    .proto-tips li::before {
+      content: counter(tip);
+      position: absolute;
+      left: 0;
+      top: 1px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--panel-accent-soft);
+      color: var(--panel-accent);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .proto-notes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .proto-notes li {
+      position: relative;
+      padding-left: 13px;
+      color: var(--panel-soft);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    .proto-notes li::before {
+      content: "";
+      position: absolute;
+      left: 1px;
+      top: 7px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--panel-accent);
+      opacity: 0.7;
+    }
+    .proto-foot {
+      margin: auto 0 0;
+      padding-top: 14px;
+      border-top: 1px solid var(--panel-line);
+      color: var(--panel-muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    /* ---------- app mark ---------- */
+    .app-mark {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      flex: 0 0 auto;
+      border-radius: 9px;
+      background: linear-gradient(150deg, #d78649 0%, #b35f30 55%, #8f431d 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 2px 6px rgba(70, 35, 12, 0.22);
+    }
+    .app-mark::before {
+      content: "";
+      width: 48%;
+      height: 56%;
+      background: #fff9ef;
+      border-radius: 2px 5px 2px 2px;
+      clip-path: polygon(0 0, 68% 0, 100% 32%, 100% 100%, 0 100%);
+      box-shadow: 0 1px 0 rgba(90, 45, 18, 0.1);
+    }
+    .app-mark-lg { width: 42px; height: 42px; border-radius: 12px; }
+    .app-mark-md { width: 30px; height: 30px; border-radius: 9px; }
+    .app-mark-sm { width: 18px; height: 18px; border-radius: 5px; }
+    .app-mark-xs { width: 24px; height: 24px; border-radius: 7px; }
+
+    /* ---------- desktop stage ---------- */
+    .workbench { flex: 1; min-width: 0; height: 100vh; }
+    .desktop {
+      position: relative;
+      height: 100%;
+      overflow: hidden;
+      color: #fff;
+      background:
+        radial-gradient(1000px 680px at 14% 8%, rgba(247, 190, 125, 0.58), transparent 64%),
+        radial-gradient(900px 680px at 88% 2%, rgba(151, 159, 209, 0.52), transparent 66%),
+        radial-gradient(880px 640px at 72% 104%, rgba(111, 163, 161, 0.36), transparent 62%),
+        linear-gradient(142deg, #d9cbb9 0%, #bfb7ae 42%, #94a2ad 74%, #788993 100%);
+    }
+    html[data-theme="dark"] .desktop {
+      background:
+        radial-gradient(1000px 680px at 14% 8%, rgba(185, 102, 58, 0.32), transparent 64%),
+        radial-gradient(900px 680px at 88% 2%, rgba(95, 91, 154, 0.38), transparent 66%),
+        radial-gradient(880px 640px at 72% 104%, rgba(44, 99, 103, 0.34), transparent 62%),
+        linear-gradient(142deg, #211d1b 0%, #2b2622 42%, #1d241f 74%, #1b2229 100%);
+    }
+    .desktop::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(20, 15, 10, 0.16) 100%);
+      z-index: 0;
+    }
+
+    /* mock OS chrome */
+    .mac-menubar {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 5;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 16px;
+      background: rgba(31, 25, 20, 0.34);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(18px) saturate(1.2);
+      color: rgba(255, 255, 255, 0.92);
+      font-size: 12px;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .mac-menubar strong { font-weight: 650; }
+    .menu-mark { opacity: 0.85; font-size: 11px; }
+    .menu-spacer { flex: 1; }
+    .mac-dock {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 5;
+      height: 62px;
+      display: flex;
+      align-items: flex-end;
+      gap: 9px;
+      padding: 8px 11px;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.18);
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.2);
+      backdrop-filter: blur(24px) saturate(1.4);
+    }
+    .dock-icon {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, 0.36);
+      border-radius: 12px;
+      background: linear-gradient(145deg, #6a94bb, #426485);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.15);
+      color: #fff;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .dock-icon.is-note { background: linear-gradient(145deg, #d78649, #9f4f25); }
+    .dock-icon.is-folder { background: linear-gradient(145deg, #e6b16d, #c37c3d); }
+    .dock-icon.is-compass { background: linear-gradient(145deg, #83b4c7, #4b8297); }
+    .dock-icon.is-active { transform: translateY(-5px); }
+    .dock-dot { width: 4px; height: 4px; margin-top: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.86); }
+    .dock-sep { width: 1px; height: 36px; margin: 0 1px 6px; background: rgba(255, 255, 255, 0.3); }
+    .win-taskbar {
+      position: absolute;
+      inset: auto 0 0;
+      z-index: 5;
+      height: 46px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 15px;
+      background: color-mix(in srgb, var(--surface) 80%, transparent);
+      border-top: 1px solid rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(24px) saturate(1.3);
+      color: var(--text);
+      font-size: 12px;
+    }
+    .win-start { width: 28px; height: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; place-content: center; }
+    .win-start span { width: 6px; height: 6px; border-radius: 1px; background: currentColor; opacity: 0.82; }
+    .win-search {
+      height: 30px;
+      flex: 0 1 200px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 12px;
+      border-radius: 99px;
+      background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+      color: var(--muted);
+    }
+    .win-search .icon { width: 14px; height: 14px; }
+    .taskbar-apps { display: flex; align-items: center; gap: 6px; }
+    .taskbar-app { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--surface) 48%, transparent); }
+    .taskbar-app::after { content: ""; position: absolute; bottom: -5px; width: 14px; height: 2px; border-radius: 2px; background: var(--accent); }
+    .taskbar-spacer { flex: 1; }
+    .sys-tray { display: flex; align-items: center; gap: 12px; color: var(--text-soft); }
+    .sys-tray .icon { width: 15px; height: 15px; }
+    .tray-battery { position: relative; width: 20px; height: 10px; border: 1.5px solid currentColor; border-radius: 3px; }
+    .tray-battery::after { content: ""; position: absolute; top: 2px; right: 5px; bottom: 2px; left: 2px; border-radius: 1px; background: currentColor; }
+    .tray-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 12px; line-height: 1.2; }
+
+    [data-platform="windows"] .mac-only { display: none !important; }
+    [data-platform="macos"] .win-only { display: none !important; }
+
+    .desktop-icons {
+      position: absolute;
+      top: 46px;
+      left: 20px;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      color: rgba(255, 255, 255, 0.9);
+      font-size: 11.5px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+    [data-platform="macos"] .desktop-icons { top: 48px; right: 20px; left: auto; }
+    .desktop-icon { display: flex; flex-direction: column; align-items: center; gap: 6px; opacity: 0.84; }
+    .folder-shape {
+      position: relative;
+      width: 44px;
+      height: 34px;
+      border-radius: 6px;
+      background: linear-gradient(145deg, #e8b16a, #c87d3d);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.13);
+    }
+    .folder-shape::before {
+      content: "";
+      position: absolute;
+      top: -4px;
+      left: 4px;
+      width: 18px;
+      height: 8px;
+      border-radius: 4px 4px 0 0;
+      background: #e3a55e;
+    }
+    .folder-shape-2 { background: linear-gradient(145deg, #8eb3c7, #5e8397); }
+    .folder-shape-2::before { background: #87abc0; }
+
+    .desktop-content {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      min-width: 0;
+      min-height: 0;
+      padding: 34px 28px 76px;
+    }
+    [data-platform="macos"] .desktop-content { padding-top: 52px; padding-bottom: 104px; }
+    .desktop[data-view="desktop"] .manager-window { display: none; }
+    .desktop[data-view="desktop"] .note-window { flex: 0 0 320px; width: 320px; height: 320px; }
+    @media (max-width: 1260px) {
+      .desktop[data-view="manager"] .note-window { display: none; }
+    }
+
+    /* ---------- manager window ---------- */
+    .os-window {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      box-shadow: var(--shadow-window);
+    }
+    .manager-window {
+      flex: 1 1 720px;
+      width: 100%;
+      max-width: 800px;
+      height: min(640px, 100%);
+    }
+    .titlebar {
+      flex: 0 0 auto;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      background: color-mix(in srgb, var(--surface) 92%, var(--surface-2));
+      border-bottom: 1px solid var(--line);
+    }
+    .win-titlebar { gap: 9px; padding-left: 12px; }
+    .win-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; font-weight: 600; }
+    .window-controls { display: flex; align-self: stretch; margin-left: auto; }
+    .window-controls button {
+      width: 45px;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      border: 0;
+      background: transparent;
+      color: var(--text-soft);
+    }
+    .window-controls button:hover { background: var(--surface-2); }
+    .window-controls button.close:hover { background: #d94a3d; color: #fff; }
+    .window-controls .icon { width: 13px; height: 13px; }
+    .mac-titlebar { position: relative; justify-content: center; }
+    .traffic-lights { position: absolute; left: 14px; top: 50%; display: flex; gap: 7px; transform: translateY(-50%); }
+    .traffic-lights span { width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15); }
+    .tl-close { background: #ff5f57; }
+    .tl-min { background: #febc2e; }
+    .tl-max { background: #28c840; }
+    .mac-title { color: var(--text-soft); font-size: 12.5px; font-weight: 600; }
+
+    .manager-body {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 176px minmax(220px, 0.85fr) minmax(0, 1.25fr);
+    }
+    .sidebar {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 11px 12px;
+      background: var(--surface-2);
+      border-right: 1px solid var(--line);
+    }
+    .manager-brand { display: flex; align-items: center; gap: 9px; padding: 0 3px; min-width: 0; }
+    .manager-brand strong { display: block; font-size: 13.5px; line-height: 1.25; letter-spacing: -0.01em; }
+    .manager-brand > div > span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+    .new-note-btn {
+      width: 100%;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin: 15px 0 13px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 2px 5px rgba(85, 42, 16, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .new-note-btn:hover { background: var(--accent-strong); }
+    .new-note-btn:active { transform: translateY(1px); }
+    html[data-theme="dark"] .new-note-btn { color: #2d1b0e; }
+    .new-note-btn .icon { width: 14px; height: 14px; }
+    .nav { display: flex; flex-direction: column; gap: 2px; }
+    .nav-item {
+      width: 100%;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 13px;
+      text-align: left;
+    }
+    .nav-item:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--text); }
+    .nav-item.is-active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(45, 30, 15, 0.05); }
+    .nav-item .icon { width: 15px; height: 15px; opacity: 0.78; }
+    .nav-count { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .sidebar-foot { margin-top: auto; padding: 12px 3px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .local-dot { display: inline-block; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%; background: var(--success); vertical-align: 2px; }
+
+    .list-pane {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 11px 0;
+      background: var(--surface);
+    }
+    .list-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 0 3px; }
+    .list-head h2 { margin: 0; font-size: 15.5px; line-height: 1.3; letter-spacing: -0.01em; }
+    .list-head p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .search-box {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 11px 0 10px;
+      padding: 0 9px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .search-box:focus-within {
+      border-color: var(--accent-line);
+      background: var(--surface);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .search-box .icon { width: 14px; height: 14px; }
+    .search-box input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 12.5px;
+    }
+    .search-box input::-webkit-search-cancel-button { display: none; }
+    .search-box input::placeholder { color: var(--muted); opacity: 0.9; }
+    .search-clear {
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+    }
+    .search-clear:hover { background: var(--surface-3); color: var(--text); }
+    .search-clear .icon { width: 12px; height: 12px; }
+    .note-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 0 2px 12px;
+      scrollbar-width: thin;
+    }
+    .note-list::-webkit-scrollbar, .body-input::-webkit-scrollbar, .note-text-input::-webkit-scrollbar { width: 8px; }
+    .note-list::-webkit-scrollbar-thumb, .body-input::-webkit-scrollbar-thumb, .note-text-input::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 99px;
+      background: var(--line-strong);
+      background-clip: padding-box;
+    }
+    .list-card {
+      position: relative;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 9px 10px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+    }
+    .list-card:hover { background: var(--surface-2); }
+    .list-card.is-selected { background: var(--accent-soft); border-color: var(--accent-line); }
+    .list-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .note-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.1); }
+    .list-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
+    .list-snippet {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      color: var(--text-soft);
+      font-size: 12.5px;
+      line-height: 1.48;
+    }
+    .list-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+    .placement-mini { display: inline-flex; align-items: center; gap: 3px; }
+    .placement-mini .icon { width: 11px; height: 11px; }
+    .empty-list {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 28px 14px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .empty-list .icon { width: 26px; height: 26px; margin-bottom: 3px; opacity: 0.65; }
+    .empty-list strong { color: var(--text); font-size: 13px; font-weight: 600; }
+    .link-btn {
+      margin-top: 5px;
+      padding: 3px 6px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .link-btn:hover { background: var(--accent-soft); }
+
+    .editor-pane {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .editor-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 28px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    .editor-empty .icon { width: 34px; height: 34px; margin-bottom: 2px; opacity: 0.6; }
+    .editor-empty h3 { margin: 0; color: var(--text); font-size: 15px; letter-spacing: -0.01em; }
+    .editor-empty p { margin: 0; max-width: 260px; }
+    .ghost-btn {
+      height: 30px;
+      margin-top: 5px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .ghost-btn:hover { background: var(--surface-2); }
+    .editor-shell {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 15px 17px 11px;
+    }
+    .title-input {
+      width: 100%;
+      padding: 2px 0;
+      border: 0;
+      border-radius: 4px;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 19px;
+      font-weight: 650;
+      line-height: 1.38;
+      letter-spacing: -0.015em;
+    }
+    .title-input::placeholder { color: var(--muted); opacity: 0.9; font-weight: 600; }
+    .title-input:focus { box-shadow: 0 2px 0 var(--accent); }
+    .editor-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .save-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 21px;
+      padding: 1px 7px 1px 6px;
+      border-radius: 99px;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .save-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--success); }
+    .save-pill.is-saving .save-dot { background: var(--accent); }
+    .save-pill.is-saving { color: var(--accent); }
+    .editor-banner {
+      flex-wrap: wrap;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 11px;
+      padding: 8px 9px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      color: var(--text-soft);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .editor-banner.is-trash { background: var(--danger-soft); color: var(--danger); }
+    .banner-text { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+    .banner-text .icon { width: 13px; height: 13px; }
+    .banner-actions { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+    .banner-btn {
+      height: 27px;
+      padding: 0 8px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .banner-btn:hover { background: var(--surface-2); }
+    .banner-btn.danger { border-color: transparent; background: var(--danger); color: #fff; }
+    .banner-btn.danger:hover { filter: brightness(1.05); }
+    .body-input {
+      flex: 1;
+      min-height: 80px;
+      width: 100%;
+      margin-top: 8px;
+      padding: 3px 0;
+      resize: none;
+      border: 0;
+      border-radius: 4px;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.72;
+    }
+    .body-input::placeholder { color: var(--muted); opacity: 0.9; }
+    .body-input:focus { box-shadow: 0 0 0 1px var(--accent-line), 0 0 0 4px var(--accent-soft); }
+    .editor-shell.is-locked .title-input, .editor-shell.is-locked .body-input { cursor: default; }
+    .editor-toolbar {
+      flex: 0 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+    .display-control { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .display-label { color: var(--muted); font-size: 12px; }
+    .mini-seg { display: inline-flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--surface-2); }
+    .mini-seg button {
+      height: 27px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 6px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .mini-seg button:hover { color: var(--text); }
+    .mini-seg button.is-active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(45, 30, 15, 0.08); }
+    .mini-seg .icon { width: 12px; height: 12px; }
+    .editor-actions { display: flex; align-items: center; gap: 3px; }
+    .mini-btn {
+      height: 28px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 6px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { background: var(--surface-2); color: var(--text); }
+    .mini-btn.danger:hover { background: var(--danger-soft); color: var(--danger); }
+    .mini-btn .icon { width: 12px; height: 12px; }
+    .editor-footer { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; }
+    .palette { display: flex; align-items: center; gap: 7px; }
+    .swatch {
+      width: 19px;
+      height: 19px;
+      padding: 0;
+      border: 2px solid transparent;
+      border-radius: 50%;
+      background: var(--swatch);
+      box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+    }
+    .swatch:hover { transform: scale(1.08); }
+    .swatch.is-active { border-color: var(--surface); box-shadow: 0 0 0 2px var(--swatch); }
+    .auto-hint { color: var(--muted); font-size: 12px; text-align: right; }
+
+    /* ---------- note colors ---------- */
+    .tone-amber { --swatch: #d39337; }
+    .tone-sage { --swatch: #6f9a62; }
+    .tone-sky { --swatch: #5a91b8; }
+    .tone-rose { --swatch: #c17584; }
+    .tone-lilac { --swatch: #9276c7; }
+    html[data-theme="dark"] .tone-amber { --swatch: #e0a34d; }
+    html[data-theme="dark"] .tone-sage { --swatch: #94bd85; }
+    html[data-theme="dark"] .tone-sky { --swatch: #8ab9dc; }
+    html[data-theme="dark"] .tone-rose { --swatch: #dc9aa7; }
+    html[data-theme="dark"] .tone-lilac { --swatch: #b49ae5; }
+
+    /* ---------- desktop note window ---------- */
+    .note-window {
+      position: relative;
+      flex: 0 0 268px;
+      width: 268px;
+      height: 258px;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--note-border);
+      border-radius: 16px;
+      color: var(--note-ink);
+      background:
+        radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.32), transparent 55%),
+        linear-gradient(155deg, var(--note-bg) 0%, var(--note-bg-2) 100%);
+      box-shadow: 0 20px 46px rgba(40, 28, 16, 0.24), 0 2px 5px rgba(40, 28, 16, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    }
+    .note-window.tone-amber {
+      --note-bg: #fbf1d8; --note-bg-2: #f3dcab; --note-ink: #3a2a14; --note-muted: #6b5430;
+      --note-accent: #9d5a1e; --note-border: rgba(100, 65, 25, 0.2); --note-control: rgba(82, 52, 16, 0.08);
+    }
+    .note-window.tone-sage {
+      --note-bg: #eaf0e2; --note-bg-2: #d8e5c9; --note-ink: #2f3a27; --note-muted: #526248;
+      --note-accent: #4f7545; --note-border: rgba(60, 85, 40, 0.2); --note-control: rgba(45, 70, 35, 0.08);
+    }
+    .note-window.tone-sky {
+      --note-bg: #e7eff5; --note-bg-2: #d4e4ef; --note-ink: #263541; --note-muted: #4a5d6d;
+      --note-accent: #3e789d; --note-border: rgba(50, 85, 115, 0.2); --note-control: rgba(35, 75, 100, 0.08);
+    }
+    .note-window.tone-rose {
+      --note-bg: #f7e7e8; --note-bg-2: #efd4d7; --note-ink: #3f2a2d; --note-muted: #6f5257;
+      --note-accent: #a85664; --note-border: rgba(120, 50, 65, 0.2); --note-control: rgba(100, 35, 50, 0.08);
+    }
+    .note-window.tone-lilac {
+      --note-bg: #eee8f7; --note-bg-2: #ddd2ee; --note-ink: #322b40; --note-muted: #5f5478;
+      --note-accent: #7559b0; --note-border: rgba(80, 55, 120, 0.2); --note-control: rgba(65, 40, 110, 0.08);
+    }
+    html[data-theme="dark"] .note-window.tone-amber {
+      --note-bg: #3a2f1d; --note-bg-2: #47371d; --note-ink: #f5e9d1; --note-muted: #c4aa82;
+      --note-accent: #eab06b; --note-border: rgba(255, 220, 160, 0.16); --note-control: rgba(255, 225, 170, 0.1);
+    }
+    html[data-theme="dark"] .note-window.tone-sage {
+      --note-bg: #273126; --note-bg-2: #303d2a; --note-ink: #e9f1e0; --note-muted: #acbb9f;
+      --note-accent: #9dc18d; --note-border: rgba(190, 220, 170, 0.16); --note-control: rgba(200, 235, 180, 0.1);
+    }
+    html[data-theme="dark"] .note-window.tone-sky {
+      --note-bg: #222f38; --note-bg-2: #2a3944; --note-ink: #e2edf6; --note-muted: #a5b8c6;
+      --note-accent: #8cc0e2; --note-border: rgba(160, 210, 245, 0.16); --note-control: rgba(170, 215, 245, 0.1);
+    }
+    html[data-theme="dark"] .note-window.tone-rose {
+      --note-bg: #39282d; --note-bg-2: #452e34; --note-ink: #f3e3e5; --note-muted: #c7aab0;
+      --note-accent: #e8a0aa; --note-border: rgba(240, 180, 195, 0.16); --note-control: rgba(255, 195, 205, 0.1);
+    }
+    html[data-theme="dark"] .note-window.tone-lilac {
+      --note-bg: #2f293c; --note-bg-2: #3a3147; --note-ink: #eee6f8; --note-muted: #b4a8ca;
+      --note-accent: #c5a8f0; --note-border: rgba(200, 180, 240, 0.16); --note-control: rgba(220, 200, 255, 0.1);
+    }
+    .note-topbar {
+      flex: 0 0 auto;
+      height: 33px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 0 12px;
+    }
+    .note-drag { flex: 1; align-self: stretch; display: flex; align-items: center; cursor: grab; color: var(--note-muted); }
+    .note-drag:active { cursor: grabbing; }
+    .drag-grip { display: inline-flex; gap: 3px; opacity: 0.8; }
+    .drag-grip i { display: block; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+    .drag-grip i:nth-child(2), .drag-grip i:nth-child(5) { opacity: 0.65; }
+    .note-top-actions { display: flex; align-items: center; gap: 1px; }
+    .note-icon-btn {
+      width: 27px;
+      height: 27px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--note-ink);
+      opacity: 0.66;
+    }
+    .note-icon-btn:hover { background: var(--note-control); opacity: 1; }
+    .note-icon-btn .icon { width: 15px; height: 15px; }
+    .note-menu {
+      position: absolute;
+      top: 35px;
+      right: 10px;
+      z-index: 20;
+      width: 182px;
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 16px 34px rgba(25, 18, 10, 0.24), 0 2px 6px rgba(25, 18, 10, 0.08);
+    }
+    .note-menu button {
+      width: 100%;
+      height: 29px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      font-size: 12.5px;
+      text-align: left;
+    }
+    .note-menu button:hover { background: var(--surface-2); }
+    .note-menu button.danger { color: var(--danger); }
+    .note-menu .icon { width: 14px; height: 14px; opacity: 0.8; }
+    .menu-sep { height: 1px; margin: 4px 5px; background: var(--line); }
+    .menu-check { margin-left: auto; color: var(--accent); }
+    .menu-check .icon { width: 12px; height: 12px; stroke-width: 2; }
+    .note-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 3px; padding: 0 15px 1px; }
+    .note-title-input {
+      width: 100%;
+      padding: 2px 0;
+      border: 0;
+      border-radius: 4px;
+      outline: 0;
+      background: transparent;
+      color: var(--note-ink);
+      font-size: 15px;
+      font-weight: 650;
+      line-height: 1.4;
+      letter-spacing: -0.01em;
+    }
+    .note-title-input::placeholder { color: var(--note-muted); opacity: 0.9; }
+    .note-title-input:focus { box-shadow: 0 1.5px 0 var(--note-accent); }
+    .note-text-input {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      padding: 0;
+      resize: none;
+      border: 0;
+      border-radius: 3px;
+      outline: 0;
+      background: transparent;
+      color: var(--note-ink);
+      font-size: 14px;
+      line-height: 1.65;
+    }
+    .note-text-input::placeholder { color: var(--note-muted); opacity: 0.9; }
+    .note-text-input:focus { box-shadow: 0 0 0 1px color-mix(in srgb, var(--note-accent) 32%, transparent); }
+    .note-footer {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px 10px 15px;
+      color: var(--note-muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .note-save.is-saving { color: var(--note-accent); }
+    .note-mode-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 99px;
+      background: var(--note-control);
+      color: var(--note-ink);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .note-mode-chip .icon { width: 11px; height: 11px; }
+    .note-resize-grip {
+      position: absolute;
+      right: 5px;
+      bottom: 5px;
+      width: 11px;
+      height: 11px;
+      opacity: 0.32;
+      pointer-events: none;
+      background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3px);
+      clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    }
+    .note-window.is-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border: 1.5px dashed rgba(255, 255, 255, 0.46);
+      background: rgba(255, 255, 255, 0.13);
+      color: rgba(255, 255, 255, 0.9);
+      box-shadow: none;
+      backdrop-filter: blur(14px);
+    }
+    .note-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; font-size: 12px; line-height: 1.55; color: rgba(255, 255, 255, 0.86); }
+    .note-placeholder .icon { width: 28px; height: 28px; opacity: 0.8; }
+    .note-placeholder strong { max-width: 200px; color: #fff; font-size: 13px; font-weight: 600; }
+    .note-placeholder button {
+      height: 29px;
+      margin-top: 2px;
+      padding: 0 11px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.13);
+      color: #fff;
+      font-size: 12px;
+    }
+    .note-placeholder button:hover { background: rgba(255, 255, 255, 0.22); }
+
+    /* ---------- modals + toast ---------- */
+    .modal-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(26, 20, 15, 0.32);
+      backdrop-filter: blur(4px);
+    }
+    .modal-card {
+      width: min(360px, 100%);
+      padding: 21px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 26px 70px rgba(20, 14, 8, 0.28), 0 3px 8px rgba(20, 14, 8, 0.1);
+    }
+    .modal-icon { width: 32px; height: 32px; display: grid; place-items: center; margin-bottom: 12px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); }
+    .modal-icon .icon { width: 17px; height: 17px; }
+    .modal-card h2 { margin: 0 0 7px; font-size: 16px; letter-spacing: -0.01em; }
+    .modal-card p { margin: 0; color: var(--text-soft); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+    .modal-actions button { height: 33px; padding: 0 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600; }
+    .btn-secondary { border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+    .btn-secondary:hover { background: var(--surface-2); }
+    .btn-danger { border: 1px solid transparent; background: var(--danger); color: #fff; }
+    .btn-danger:hover { filter: brightness(1.06); }
+    html[data-theme="dark"] .btn-danger { color: #2b0e0b; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 88px;
+      z-index: 90;
+      max-width: min(360px, calc(100vw - 40px));
+      padding: 9px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      background: rgba(33, 27, 22, 0.92);
+      color: #fff8ef;
+      box-shadow: 0 14px 34px rgba(20, 14, 8, 0.25);
+      font-size: 12px;
+      line-height: 1.4;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 8px);
+      transition: opacity 170ms ease, transform 170ms ease;
+    }
+    .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+    html[data-theme="dark"] .toast { background: rgba(244, 234, 222, 0.95); color: #2b2118; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+
+    @media (max-height: 940px) {
+      .proto-rationale { display: none; }
+    }
+    @media (max-height: 780px) {
+      .prototype-panel { gap: 14px; padding-top: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.6 15.6 4.2 4.2"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M6.5 3.5h8.6l2.4 2.4v14.6h-11z"/><path d="M15.1 3.5V6h2.4"/><path d="M9 11h6M9 14.5h4"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+    <symbol id="i-float" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="13" height="13" rx="2"/><path d="M4 15.5V5.5A1.5 1.5 0 0 1 5.5 4h10"/></symbol>
+    <symbol id="i-hidden" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.8 10.8 0 0 1 12 5c5 0 9 4 9 7 0 1.2-.7 2.6-1.9 3.8M6.3 6.7C4.4 8.1 3 10 3 12c0 3 4 7 9 7 1.3 0 2.5-.3 3.6-.7"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="4" rx="1"/><path d="M5 8v11h14V8"/><path d="M9.5 12h5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 6.5h15"/><path d="M9 6.5V4h6v2.5"/><path d="M7 6.5l.8 13h8.4l.8-13"/><path d="M10 10.5v5M14 10.5v5"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2.3 6.8"/><path d="M4 4v6h6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-manager" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 13a7.5 7.5 0 0 1 11 0M9.5 16.3a3.5 3.5 0 0 1 5 0"/><circle cx="12" cy="19.2" r=".8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M5 9.5h3l4-3v11l-4-3H5z"/><path d="M15 9.5a4 4 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10"/></symbol>
+  </svg>
+
+  <div class="app-shell" id="appShell">
+    <aside class="prototype-panel" aria-label="原型说明与控制面板">
+      <header class="proto-head">
+        <span class="app-mark app-mark-lg" aria-hidden="true"></span>
+        <div>
+          <p class="proto-eyebrow">可点击原型 · 完整界面草稿 v1</p>
+          <h1>灵魂便签</h1>
+          <p class="proto-lead">贴在桌面上的轻便备忘录：随手记，随时找。</p>
+        </div>
+      </header>
+
+      <section class="proto-block">
+        <div class="proto-label"><span>平台</span><span id="platformLabel">Windows 11</span></div>
+        <div class="proto-seg proto-platform" role="group" aria-label="预览平台">
+          <button type="button" data-platform-opt="windows" class="is-active">Windows</button>
+          <button type="button" data-platform-opt="macos">macOS</button>
+        </div>
+      </section>
+
+      <section class="proto-block">
+        <div class="proto-label"><span>主题</span><span>真实应用跟随系统</span></div>
+        <div class="proto-seg proto-theme" role="group" aria-label="预览主题">
+          <button type="button" data-theme-opt="light" class="is-active">浅色</button>
+          <button type="button" data-theme-opt="dark">深色</button>
+        </div>
+      </section>
+
+      <section class="proto-block">
+        <div class="proto-label"><span>预览</span><span id="viewLabel">备忘录管理</span></div>
+        <div class="proto-seg proto-view" role="group" aria-label="预览窗口">
+          <button type="button" data-view-opt="desktop">桌面便签</button>
+          <button type="button" data-view-opt="manager" class="is-active">备忘录管理</button>
+        </div>
+      </section>
+
+      <section class="proto-block">
+        <div class="proto-label"><span>演示状态</span><span>会重建示例数据</span></div>
+        <div class="proto-scenarios" role="group" aria-label="演示状态">
+          <button type="button" data-scenario="default" class="is-active">默认</button>
+          <button type="button" data-scenario="empty">首次使用</button>
+          <button type="button" data-scenario="noresults">搜索为空</button>
+          <button type="button" data-scenario="archived">已归档</button>
+          <button type="button" data-scenario="trash">回收站</button>
+          <button type="button" data-scenario="confirm">删除确认</button>
+        </div>
+      </section>
+
+      <section class="proto-block">
+        <h2 class="proto-h">试试这些</h2>
+        <ol class="proto-tips">
+          <li>直接修改便签正文，底部会显示自动保存。</li>
+          <li>在便签右上角的 ⋯ 里切换显示位置。</li>
+          <li>在管理器里新建便签，再搜索、归档或移到回收站。</li>
+          <li>回收站里可以恢复，或永久删除（需要二次确认）。</li>
+        </ol>
+      </section>
+
+      <section class="proto-block proto-rationale">
+        <h2 class="proto-h">这一版的做法</h2>
+        <ul class="proto-notes">
+          <li>便签是独立窗口：默认沉在桌面层，不挡其他应用；选择「悬浮」才会总在最前。</li>
+          <li>管理器只做本地管理：没有账号、没有同步，也不引入富文本。</li>
+          <li>界面用暖纸色与中性底，沿用系统字体；Windows 与 macOS 共用同一套结构。</li>
+        </ul>
+      </section>
+
+      <p class="proto-foot">原型只定信息架构与交互，不写入真实便签；刷新会恢复示例数据。原生质感以最终平台控件为准。</p>
+    </aside>
+
+    <main class="workbench">
+      <div class="desktop" id="desktop" data-view="manager">
+        <div class="mac-only mac-menubar" aria-hidden="true">
+          <span class="menu-mark">●</span>
+          <strong>灵魂便签</strong>
+          <span>文件</span>
+          <span>编辑</span>
+          <span>窗口</span>
+          <span class="menu-spacer"></span>
+          <span>21:31</span>
+          <span>12月22日 周二</span>
+        </div>
+
+        <div class="desktop-icons" aria-hidden="true">
+          <div class="desktop-icon"><span class="folder-shape"></span><span>工作</span></div>
+          <div class="desktop-icon"><span class="folder-shape folder-shape-2"></span><span>灵感</span></div>
+        </div>
+
+        <div class="desktop-content">
+          <section class="os-window manager-window" id="managerWindow" aria-label="灵魂便签管理器">
+            <header class="titlebar win-titlebar win-only" aria-hidden="true">
+              <div class="win-title">
+                <span class="app-mark app-mark-sm" aria-hidden="true"></span>
+                <span>灵魂便签</span>
+              </div>
+              <div class="window-controls">
+                <button type="button" tabindex="-1" aria-label="最小化"><svg class="icon" aria-hidden="true"><use href="#i-min"></use></svg></button>
+                <button type="button" tabindex="-1" aria-label="最大化"><svg class="icon" aria-hidden="true"><use href="#i-max"></use></svg></button>
+                <button type="button" class="close" tabindex="-1" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+              </div>
+            </header>
+            <header class="titlebar mac-titlebar mac-only" aria-hidden="true">
+              <div class="traffic-lights" aria-hidden="true">
+                <span class="tl-close"></span><span class="tl-min"></span><span class="tl-max"></span>
+              </div>
+              <span class="mac-title">灵魂便签</span>
+            </header>
+
+            <div class="manager-body">
+              <aside class="sidebar">
+                <div class="manager-brand">
+                  <span class="app-mark app-mark-md" aria-hidden="true"></span>
+                  <div>
+                    <strong>灵魂便签</strong>
+                    <span>本地备忘录</span>
+                  </div>
+                </div>
+                <button class="new-note-btn" id="newNoteBtn" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                  新建便签
+                </button>
+                <nav class="nav" id="nav" aria-label="便签分类"></nav>
+                <div class="sidebar-foot"><span class="local-dot"></span>仅保存在这台电脑</div>
+              </aside>
+
+              <section class="list-pane" aria-label="便签列表">
+                <header class="list-head">
+                  <div>
+                    <h2 id="listTitle">全部便签</h2>
+                    <p id="listCount">…</p>
+                  </div>
+                </header>
+                <label class="search-box">
+                  <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+                  <input id="searchInput" type="search" placeholder="搜索标题或内容" autocomplete="off" spellcheck="false" aria-label="搜索便签">
+                  <button class="search-clear" id="searchClear" type="button" aria-label="清除搜索" hidden>
+                    <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                  </button>
+                </label>
+                <div class="note-list" id="noteList"></div>
+              </section>
+
+              <section class="editor-pane" id="editorPane" aria-label="便签编辑"></section>
+            </div>
+          </section>
+
+          <aside class="note-window" id="noteWindow" aria-label="桌面便签"></aside>
+        </div>
+
+        <footer class="win-only win-taskbar" aria-hidden="true">
+          <span class="win-start"><span></span><span></span><span></span><span></span></span>
+          <span class="win-search">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+            <span>搜索</span>
+          </span>
+          <span class="taskbar-apps">
+            <span class="taskbar-app"><span class="app-mark app-mark-xs"></span></span>
+          </span>
+          <span class="taskbar-spacer"></span>
+          <span class="sys-tray">
+            <svg class="icon" aria-hidden="true"><use href="#i-wifi"></use></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-volume"></use></svg>
+            <span class="tray-battery"></span>
+            <span class="tray-stack"><span>21:31</span><span>2026/12/22</span></span>
+          </span>
+        </footer>
+
+        <div class="mac-only mac-dock" aria-hidden="true">
+          <span class="dock-icon is-folder">▰</span>
+          <span class="dock-icon is-compass">◉</span>
+          <span class="dock-icon is-note is-active"><span class="app-mark"></span></span>
+          <span class="dock-sep"></span>
+          <span class="dock-icon is-folder">▤</span>
+          <span class="dock-dot"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-layer" id="modalLayer" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const $ = (selector, root = document) => root.querySelector(selector);
+      const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+      const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+      const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[char]));
+      const COLORS = ['amber', 'sage', 'sky', 'rose', 'lilac'];
+      const COLOR_LABELS = { amber: '暖纸', sage: '苔绿', sky: '天青', rose: '蔷薇', lilac: '藤紫' };
+      const PLACEMENT_LABELS = { desktop: '桌面', float: '悬浮', hidden: '隐藏' };
+      const PLACEMENT_ICONS = { desktop: 'monitor', float: 'float', hidden: 'hidden' };
+      const PLACEMENT_TITLES = {
+        desktop: '留在桌面层，不挡其他应用；点击编辑时临时浮起',
+        float: '始终显示在其他应用上方',
+        hidden: '不显示桌面窗口，只在管理器里保留',
+      };
+      const FILTERS = {
+        all: { title: '全部便签', icon: 'note', emptyTitle: '还没有便签', emptyText: '写下一句话，它会出现在桌面上。' },
+        desktop: { title: '桌面上的', icon: 'monitor', emptyTitle: '桌面上还没有便签', emptyText: '新建一张，或把隐藏的便签显示在桌面上。' },
+        archived: { title: '已归档', icon: 'archive', emptyTitle: '没有已归档的便签', emptyText: '归档的便签会出现在这里，内容不会被删除。' },
+        trash: { title: '回收站', icon: 'trash', emptyTitle: '回收站是空的', emptyText: '移到回收站的便签会留在这里，直到你恢复或永久删除。' },
+      };
+      const DAY = 24 * 60 * 60 * 1000;
+
+      function seedNotes() {
+        const now = Date.now();
+        const minute = 60 * 1000;
+        const hour = 60 * minute;
+        return [
+          {
+            id: 'n1', title: '本周要做的三件事',
+            body: '1. 整理桌面上的旧便签\n2. 把「灵感」里的标签补全\n3. 周五前发一版试用给朋友',
+            color: 'amber', placement: 'desktop', archived: false, deleted: false, updatedAt: now - 3 * minute,
+          },
+          {
+            id: 'n2', title: '灵感 · 桌面便签',
+            body: '便签应该像一张纸：打开就能写，不用登录，不用联网。\n\n桌面层让它不挡工作，悬浮留给需要对照的内容。',
+            color: 'lilac', placement: 'float', archived: false, deleted: false, updatedAt: now - DAY - 2 * hour,
+          },
+          {
+            id: 'n3', title: '读书摘录',
+            body: '“我们塑造工具，此后工具塑造我们。”\n—— 麦克卢汉',
+            color: 'sage', placement: 'hidden', archived: false, deleted: false, updatedAt: now - 2 * DAY,
+          },
+          {
+            id: 'n4', title: '周末采购',
+            body: '咖啡豆、燕麦奶、柠檬、罗勒，还有一束花。',
+            color: 'rose', placement: 'desktop', archived: false, deleted: false, updatedAt: now - 4 * DAY,
+          },
+          {
+            id: 'n5', title: '周会要点',
+            body: '下周把搜索的范围扩到正文，不再只看标题。',
+            color: 'sky', placement: 'hidden', archived: true, deleted: false, updatedAt: now - 9 * DAY,
+          },
+          {
+            id: 'n6', title: '旧项目备忘',
+            body: '客户确认的版本已经过期，留档备查。',
+            color: 'amber', placement: 'hidden', archived: false, deleted: true, updatedAt: now - 15 * DAY,
+          },
+        ];
+      }
+
+      const state = {
+        platform: 'windows',
+        theme: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+        view: 'manager',
+        filter: 'all',
+        query: '',
+        selectedId: 'n1',
+        notes: seedNotes(),
+        save: new Map(),
+        saveTimers: new Map(),
+        menuOpenId: null,
+        modal: null,
+        scenario: 'default',
+        toastTimer: null,
+      };
+
+      const activeNote = (note) => !note.archived && !note.deleted;
+      const visibleNote = (note) => activeNote(note) && note.placement !== 'hidden';
+      const getNote = (id) => state.notes.find((note) => String(note.id) === String(id));
+      const selectedNote = () => getNote(state.selectedId);
+      const visibleNotes = () => state.notes.filter(visibleNote);
+      const displayTitle = (note) => note.title.trim() || '无标题便签';
+      const snippet = (note) => note.body.replace(/\s+/g, ' ').trim() || '还没有内容';
+
+      function timeOnly(timestamp) {
+        const date = new Date(timestamp);
+        return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+      }
+      function formatWhen(timestamp) {
+        const date = new Date(timestamp);
+        const now = new Date();
+        const dayStart = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+        const difference = Math.floor((dayStart(now) - dayStart(date)) / DAY);
+        if (difference === 0) return `今天 ${timeOnly(timestamp)}`;
+        if (difference === 1) return `昨天 ${timeOnly(timestamp)}`;
+        if (date.getFullYear() === now.getFullYear()) return `${date.getMonth() + 1}月${date.getDate()}日`;
+        return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+      }
+      function saveLabel(note) {
+        const current = state.save.get(note.id);
+        if (current && current.status === 'saving') return '保存中…';
+        return `已保存 ${timeOnly(current?.at || note.updatedAt)}`;
+      }
+      function saveIsSaving(note) {
+        return state.save.get(note.id)?.status === 'saving';
+      }
+
+      function visibleNotesForFilter(filter) {
+        if (filter === 'all') return state.notes.filter(activeNote);
+        if (filter === 'desktop') return state.notes.filter(visibleNote);
+        if (filter === 'archived') return state.notes.filter((note) => note.archived && !note.deleted);
+        if (filter === 'trash') return state.notes.filter((note) => note.deleted);
+        return [];
+      }
+      function filteredNotes() {
+        let notes = visibleNotesForFilter(state.filter);
+        const query = state.query.trim().toLowerCase();
+        if (query) notes = notes.filter((note) => `${note.title}\n${note.body}`.toLowerCase().includes(query));
+        return notes.sort((left, right) => right.updatedAt - left.updatedAt);
+      }
+      function counts() {
+        return {
+          all: state.notes.filter(activeNote).length,
+          desktop: state.notes.filter(visibleNote).length,
+          archived: state.notes.filter((note) => note.archived && !note.deleted).length,
+          trash: state.notes.filter((note) => note.deleted).length,
+        };
+      }
+      function syncSelection() {
+        const notes = filteredNotes();
+        if (!notes.some((note) => note.id === state.selectedId)) state.selectedId = notes[0]?.id ?? null;
+      }
+      function markCustom() {
+        if (state.scenario) {
+          state.scenario = null;
+          renderScenarioButtons();
+        }
+      }
+
+      /* ---------- control panel ---------- */
+      function renderControls() {
+        document.documentElement.dataset.platform = state.platform;
+        document.documentElement.dataset.theme = state.theme;
+        $$('.proto-platform [data-platform-opt]').forEach((button) => {
+          button.classList.toggle('is-active', button.dataset.platformOpt === state.platform);
+        });
+        $$('.proto-theme [data-theme-opt]').forEach((button) => {
+          button.classList.toggle('is-active', button.dataset.themeOpt === state.theme);
+        });
+        $$('.proto-view [data-view-opt]').forEach((button) => {
+          button.classList.toggle('is-active', button.dataset.viewOpt === state.view);
+        });
+        $('#platformLabel').textContent = state.platform === 'windows' ? 'Windows 11' : 'macOS';
+        $('#viewLabel').textContent = state.view === 'desktop' ? '桌面便签' : '备忘录管理';
+        $('#desktop').dataset.view = state.view;
+        renderScenarioButtons();
+      }
+      function renderScenarioButtons() {
+        $$('[data-scenario]').forEach((button) => {
+          button.classList.toggle('is-active', button.dataset.scenario === state.scenario);
+        });
+      }
+      function syncSearchUI() {
+        const input = $('#searchInput');
+        if (input.value !== state.query) input.value = state.query;
+        $('#searchClear').hidden = !state.query;
+      }
+      function renderAll() {
+        renderControls();
+        renderSidebar();
+        renderList();
+        renderEditor();
+        renderDesktopNote();
+        syncSearchUI();
+      }
+
+      /* ---------- sidebar + list ---------- */
+      function renderSidebar() {
+        const numbers = counts();
+        $('#nav').innerHTML = Object.entries(FILTERS).map(([key, meta]) => `
+          <button type="button" class="nav-item ${state.filter === key ? 'is-active' : ''}" data-filter="${key}">
+            ${icon(meta.icon)}
+            <span>${meta.title}</span>
+            <span class="nav-count">${numbers[key]}</span>
+          </button>
+        `).join('');
+      }
+
+      function listCardHTML(note) {
+        const placement = note.placement !== 'hidden' && activeNote(note)
+          ? `<span class="placement-mini">${icon(PLACEMENT_ICONS[note.placement])}${PLACEMENT_LABELS[note.placement]}</span>`
+          : '';
+        return `
+          <button type="button" class="list-card ${note.id === state.selectedId ? 'is-selected' : ''}" data-note-id="${escapeHtml(note.id)}">
+            <span class="list-title-row">
+              <span class="note-dot tone-${note.color}"></span>
+              <span class="list-title">${escapeHtml(displayTitle(note))}</span>
+            </span>
+            <span class="list-snippet">${escapeHtml(snippet(note))}</span>
+            <span class="list-meta">
+              <span>${escapeHtml(formatWhen(note.updatedAt))}</span>
+              ${placement}
+            </span>
+          </button>
+        `;
+      }
+      function listEmptyHTML() {
+        const query = state.query.trim();
+        if (query) {
+          return `
+            <div class="empty-list">
+              ${icon('search')}
+              <strong>没有匹配的便签</strong>
+              <span>没有找到包含“${escapeHtml(query)}”的便签。</span>
+            </div>
+          `;
+        }
+        const meta = FILTERS[state.filter];
+        const activeCount = state.notes.filter(activeNote).length;
+        const custom = state.filter === 'all' && state.notes.length > 0 && activeCount === 0
+          ? { title: '没有正在使用的便签', text: '已归档和回收站里的便签不在这里。' }
+          : meta;
+        return `
+          <div class="empty-list">
+            ${icon(meta.icon)}
+            <strong>${escapeHtml(custom.emptyTitle || custom.title)}</strong>
+            <span>${escapeHtml(custom.emptyText)}</span>
+          </div>
+        `;
+      }
+      function renderList() {
+        const notes = filteredNotes();
+        const meta = FILTERS[state.filter];
+        $('#listTitle').textContent = meta.title;
+        $('#listCount').textContent = `${notes.length} 条${state.query.trim() ? '匹配' : ''}`;
+        $('#noteList').innerHTML = notes.length ? notes.map(listCardHTML).join('') : listEmptyHTML();
+      }
+
+      /* ---------- editor ---------- */
+      function editorEmptyState() {
+        const query = state.query.trim();
+        if (query) {
+          return { icon: 'search', title: `没有找到“${query}”`, text: '换个关键词，或清除搜索。', action: 'clear-search', actionLabel: '清除搜索' };
+        }
+        const activeCount = state.notes.filter(activeNote).length;
+        if (state.filter === 'all') {
+          if (activeCount > 0) return { icon: 'note', title: '选择一条便签', text: '从左侧列表选一条，或新建一条。', action: 'new', actionLabel: '新建便签' };
+          if (state.notes.length > 0) return { icon: 'note', title: '没有正在使用的便签', text: '已归档和回收站里的便签不在这里。', action: 'new', actionLabel: '新建便签' };
+          return { icon: 'note', title: '还没有便签', text: '写下一句话，它会出现在桌面上。', action: 'new', actionLabel: '写第一条' };
+        }
+        if (state.filter === 'desktop') return { icon: 'monitor', title: '桌面上还没有便签', text: '新建一张，或把隐藏的便签显示在桌面上。', action: 'new', actionLabel: '新建便签' };
+        if (state.filter === 'archived') return { icon: 'archive', title: '没有已归档的便签', text: '归档的便签会出现在这里，内容不会被删除。', action: null, actionLabel: '' };
+        return { icon: 'trash', title: '回收站是空的', text: '移到回收站的便签会留在这里，直到你恢复或永久删除。', action: null, actionLabel: '' };
+      }
+      function editorEmptyHTML() {
+        const empty = editorEmptyState();
+        return `
+          <div class="editor-empty">
+            ${icon(empty.icon)}
+            <h3>${escapeHtml(empty.title)}</h3>
+            <p>${escapeHtml(empty.text)}</p>
+            ${empty.action ? `<button type="button" class="ghost-btn" data-empty-action="${empty.action}">${escapeHtml(empty.actionLabel)}</button>` : ''}
+          </div>
+        `;
+      }
+      function bannerHTML(note) {
+        if (note.deleted) {
+          return `
+            <div class="editor-banner is-trash">
+              <span class="banner-text">${icon('trash')}在回收站里，可随时恢复</span>
+              <span class="banner-actions">
+                <button type="button" class="banner-btn" data-editor-action="restore">恢复</button>
+                <button type="button" class="banner-btn danger" data-editor-action="delete-forever">永久删除</button>
+              </span>
+            </div>
+          `;
+        }
+        if (note.archived) {
+          return `
+            <div class="editor-banner">
+              <span class="banner-text">${icon('archive')}已归档，桌面不会显示它</span>
+              <span class="banner-actions">
+                <button type="button" class="banner-btn" data-editor-action="unarchive">取回</button>
+              </span>
+            </div>
+          `;
+        }
+        return '';
+      }
+      function toolbarHTML(note) {
+        return `
+          <div class="editor-toolbar">
+            <div class="display-control">
+              <div class="mini-seg" role="group" aria-label="显示位置">
+                ${['desktop', 'float', 'hidden'].map((placement) => `
+                  <button type="button" data-placement="${placement}" class="${note.placement === placement ? 'is-active' : ''}" title="${escapeHtml(PLACEMENT_TITLES[placement])}" aria-pressed="${note.placement === placement}">
+                    ${icon(PLACEMENT_ICONS[placement])}${PLACEMENT_LABELS[placement]}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="editor-actions">
+              <button type="button" class="mini-btn" data-editor-action="archive" title="从列表和桌面移除，可在已归档里取回">${icon('archive')}归档</button>
+              <button type="button" class="mini-btn danger" data-editor-action="trash" title="移到回收站，可以恢复">${icon('trash')}移到回收站</button>
+            </div>
+          </div>
+        `;
+      }
+      function paletteHTML(note) {
+        return `
+          <div class="palette" role="group" aria-label="便签颜色">
+            ${COLORS.map((color) => `
+              <button type="button" class="swatch tone-${color} ${note.color === color ? 'is-active' : ''}" data-color="${color}" title="${COLOR_LABELS[color]}" aria-label="${COLOR_LABELS[color]}" aria-pressed="${note.color === color}"></button>
+            `).join('')}
+          </div>
+        `;
+      }
+      function renderEditor() {
+        const note = selectedNote();
+        const pane = $('#editorPane');
+        if (!note) {
+          pane.innerHTML = editorEmptyHTML();
+          return;
+        }
+        const locked = note.archived || note.deleted;
+        const saving = saveIsSaving(note);
+        const statusText = saveLabel(note);
+        pane.innerHTML = `
+          <div class="editor-shell ${locked ? 'is-locked' : ''}" data-note-id="${escapeHtml(note.id)}">
+            <input class="title-input" id="titleInput" type="text" value="${escapeHtml(note.title)}" placeholder="无标题便签" aria-label="便签标题" ${locked ? 'readonly' : ''}>
+            <div class="editor-meta">
+              <span id="updatedLabel">最近编辑：${escapeHtml(formatWhen(note.updatedAt))}</span>
+              <span class="save-pill ${saving ? 'is-saving' : ''}" id="editorSaveState">
+                <span class="save-dot"></span>
+                <span id="editorSaveText">${escapeHtml(statusText)}</span>
+              </span>
+            </div>
+            ${bannerHTML(note)}
+            <textarea class="body-input" id="bodyInput" placeholder="写下来，之后能搜到。" aria-label="便签正文" ${locked ? 'readonly' : ''}>${escapeHtml(note.body)}</textarea>
+            ${locked ? '' : toolbarHTML(note)}
+            <div class="editor-footer">
+              ${locked ? '' : paletteHTML(note)}
+              <span class="auto-hint">${locked ? '内容仍可选中复制' : '修改会自动保存'}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ---------- desktop note ---------- */
+      function noteMenuHTML(note) {
+        return `
+          <div class="note-menu" role="menu">
+            <button type="button" role="menuitem" data-note-action="new">${icon('plus')}新建便签</button>
+            <button type="button" role="menuitem" data-note-action="manager">${icon('manager')}打开管理器</button>
+            <div class="menu-sep"></div>
+            ${['desktop', 'float', 'hidden'].map((placement) => `
+              <button type="button" role="menuitemradio" aria-checked="${note.placement === placement}" data-note-action="placement" data-placement="${placement}">
+                ${icon(PLACEMENT_ICONS[placement])}${PLACEMENT_LABELS[placement]}
+                ${note.placement === placement ? `<span class="menu-check">${icon('check')}</span>` : ''}
+              </button>
+            `).join('')}
+            <div class="menu-sep"></div>
+            <button type="button" role="menuitem" data-note-action="archive">${icon('archive')}归档</button>
+            <button type="button" role="menuitem" class="danger" data-note-action="trash">${icon('trash')}移到回收站</button>
+          </div>
+        `;
+      }
+      function noteCardHTML(note) {
+        const saving = saveIsSaving(note);
+        return `
+          <div class="note-topbar">
+            <div class="note-drag" title="拖动便签">
+              <span class="drag-grip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+            <div class="note-top-actions">
+              <button type="button" class="note-icon-btn" data-note-action="manager" title="打开管理器" aria-label="打开管理器">${icon('manager')}</button>
+              <button type="button" class="note-icon-btn" data-note-action="menu" title="更多" aria-label="更多操作" aria-expanded="${state.menuOpenId === note.id}">${icon('more')}</button>
+            </div>
+          </div>
+          ${state.menuOpenId === note.id ? noteMenuHTML(note) : ''}
+          <div class="note-body">
+            <input class="note-title-input" id="noteTitleInput" type="text" value="${escapeHtml(note.title)}" placeholder="便签标题" aria-label="便签标题">
+            <textarea class="note-text-input" id="noteTextInput" placeholder="写点什么…" aria-label="便签正文">${escapeHtml(note.body)}</textarea>
+          </div>
+          <div class="note-footer">
+            <span class="note-save ${saving ? 'is-saving' : ''}" id="noteSaveState">${escapeHtml(saveLabel(note))}</span>
+            <span class="note-mode-chip">${icon(PLACEMENT_ICONS[note.placement])}${PLACEMENT_LABELS[note.placement]}</span>
+          </div>
+          <span class="note-resize-grip" aria-hidden="true"></span>
+        `;
+      }
+      function placeholderContent() {
+        const note = selectedNote();
+        if (!state.notes.length) {
+          return { title: '桌面上还没有便签', text: '写一条试试；它会成为一张贴在桌面上的便签。', action: 'new', actionLabel: '新建便签' };
+        }
+        if (note && note.deleted) {
+          return { title: '这张便签在回收站里', text: '它不会出现在桌面上；恢复后可重新选择显示位置。', action: null, actionLabel: '' };
+        }
+        if (note && note.archived) {
+          return { title: '这张便签已归档', text: '它不会出现在桌面上；取回后可重新选择显示位置。', action: null, actionLabel: '' };
+        }
+        if (note && note.placement === 'hidden') {
+          return { title: '这张便签已隐藏', text: '它只在管理器里保留。', action: 'show', actionLabel: '放在桌面上' };
+        }
+        if (!visibleNotes().length) {
+          const hidden = state.notes.find((item) => activeNote(item));
+          return {
+            title: '桌面上还没有便签',
+            text: '从管理器里把一条便签设为「桌面」或「悬浮」。',
+            action: hidden ? 'show' : 'new',
+            actionLabel: hidden ? '显示一条在桌面' : '新建便签',
+          };
+        }
+        return { title: '桌面层暂时没有内容', text: '切回管理器，把一条便签放在桌面上。', action: null, actionLabel: '' };
+      }
+      function desktopNoteForRender() {
+        const selected = selectedNote();
+        if (state.view === 'manager' && selected) {
+          return visibleNote(selected) ? selected : null;
+        }
+        if (selected && visibleNote(selected)) return selected;
+        return visibleNotes()[0] || null;
+      }
+      function renderDesktopNote() {
+        const element = $('#noteWindow');
+        const note = desktopNoteForRender();
+        if (!note) {
+          const content = placeholderContent();
+          element.className = 'note-window is-placeholder';
+          delete element.dataset.noteId;
+          element.innerHTML = `
+            <div class="note-placeholder">
+              ${icon('note')}
+              <strong>${escapeHtml(content.title)}</strong>
+              <span>${escapeHtml(content.text)}</span>
+              ${content.action ? `<button type="button" data-placeholder-action="${content.action}">${escapeHtml(content.actionLabel)}</button>` : ''}
+            </div>
+          `;
+          return;
+        }
+        element.className = `note-window tone-${note.color}`;
+        element.dataset.noteId = note.id;
+        element.innerHTML = noteCardHTML(note);
+      }
+
+      /* ---------- mutations ---------- */
+      function currentDisplayedNote() {
+        const id = $('#noteWindow').dataset.noteId;
+        return id ? getNote(id) : null;
+      }
+      function scheduleSaved(noteId) {
+        const existing = state.saveTimers.get(noteId);
+        if (existing) clearTimeout(existing);
+        state.saveTimers.set(noteId, setTimeout(() => {
+          state.save.set(noteId, { status: 'saved', at: Date.now() });
+          state.saveTimers.delete(noteId);
+          updateSaveIndicators(noteId);
+        }, 520));
+      }
+      function updateSaveIndicators(noteId) {
+        const note = getNote(noteId);
+        if (!note) return;
+        const saving = saveIsSaving(note);
+        const label = saveLabel(note);
+        if (state.selectedId === noteId) {
+          const pill = $('#editorSaveState');
+          if (pill) {
+            pill.classList.toggle('is-saving', saving);
+            const text = $('#editorSaveText');
+            if (text) text.textContent = label;
+          }
+        }
+        const card = $('#noteWindow');
+        if (card.dataset.noteId && String(card.dataset.noteId) === String(noteId)) {
+          const footer = $('#noteSaveState');
+          if (footer) {
+            footer.classList.toggle('is-saving', saving);
+            footer.textContent = label;
+          }
+        }
+      }
+      function syncEditorFields(note) {
+        if (state.selectedId !== note.id) return;
+        const title = $('#titleInput');
+        const body = $('#bodyInput');
+        if (title && document.activeElement !== title) title.value = note.title;
+        if (body && document.activeElement !== body) body.value = note.body;
+        const updated = $('#updatedLabel');
+        if (updated) updated.textContent = `最近编辑：${formatWhen(note.updatedAt)}`;
+      }
+      function syncNoteCardFields(note) {
+        const card = $('#noteWindow');
+        if (!card.dataset.noteId || String(card.dataset.noteId) !== String(note.id)) return;
+        const title = $('#noteTitleInput');
+        const body = $('#noteTextInput');
+        if (title && document.activeElement !== title) title.value = note.title;
+        if (body && document.activeElement !== body) body.value = note.body;
+      }
+      function onTextInput(note, field, value, source) {
+        if (!note || note.archived || note.deleted) return;
+        note[field] = value;
+        note.updatedAt = Date.now();
+        state.save.set(note.id, { status: 'saving' });
+        scheduleSaved(note.id);
+        markCustom();
+        renderList();
+        renderSidebar();
+        syncEditorFields(note);
+        syncNoteCardFields(note);
+        updateSaveIndicators(note.id);
+        if (state.view === 'desktop') {
+          const updated = $('#updatedLabel');
+          if (updated) updated.textContent = `最近编辑：${formatWhen(note.updatedAt)}`;
+        }
+      }
+
+      function createNote() {
+        const now = Date.now();
+        const note = {
+          id: `n${now.toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+          title: '', body: '', color: 'amber', placement: 'desktop',
+          archived: false, deleted: false, updatedAt: now,
+        };
+        state.notes.push(note);
+        state.selectedId = note.id;
+        state.filter = 'all';
+        state.query = '';
+        state.menuOpenId = null;
+        state.scenario = null;
+        state.save.delete(note.id);
+        renderAll();
+        const target = state.view === 'desktop' ? $('#noteTitleInput') : $('#titleInput');
+        if (target) target.focus();
+        showToast('已新建便签，并贴到桌面');
+      }
+      function setPlacement(noteId, placement) {
+        const note = getNote(noteId);
+        if (!note || !activeNote(note)) return;
+        note.placement = placement;
+        state.menuOpenId = null;
+        markCustom();
+        if (state.view === 'manager' && state.filter !== 'all' && placement === 'hidden') {
+          syncSelection();
+        }
+        renderAll();
+        showToast(placement === 'desktop' ? '已放到桌面层' : placement === 'float' ? '已设为悬浮' : '已隐藏这张便签');
+      }
+      function archiveNote(noteId) {
+        const note = getNote(noteId);
+        if (!note || note.archived || note.deleted) return;
+        note.archived = true;
+        note.placement = 'hidden';
+        state.menuOpenId = null;
+        markCustom();
+        syncSelection();
+        renderAll();
+        showToast('已归档，可在「已归档」里取回');
+      }
+      function unarchiveNote(noteId) {
+        const note = getNote(noteId);
+        if (!note || !note.archived) return;
+        note.archived = false;
+        note.placement = 'hidden';
+        state.selectedId = note.id;
+        state.filter = 'all';
+        state.query = '';
+        state.menuOpenId = null;
+        markCustom();
+        renderAll();
+        showToast('已取回；显示位置已重置为隐藏');
+      }
+      function trashNote(noteId) {
+        const note = getNote(noteId);
+        if (!note || note.deleted) return;
+        note.deleted = true;
+        note.archived = false;
+        note.placement = 'hidden';
+        state.menuOpenId = null;
+        markCustom();
+        syncSelection();
+        renderAll();
+        showToast('已移到回收站，可以恢复');
+      }
+      function restoreNote(noteId) {
+        const note = getNote(noteId);
+        if (!note || !note.deleted) return;
+        note.deleted = false;
+        note.archived = false;
+        note.placement = 'hidden';
+        state.selectedId = note.id;
+        state.filter = 'all';
+        state.query = '';
+        state.menuOpenId = null;
+        markCustom();
+        renderAll();
+        showToast('已恢复；请重新选择显示位置');
+      }
+      function openDeleteModal(noteId) {
+        state.modal = { type: 'delete-forever', noteId };
+        renderModal();
+      }
+      function closeModal() {
+        state.modal = null;
+        renderModal();
+      }
+      function renderModal() {
+        const layer = $('#modalLayer');
+        const shell = $('#appShell');
+        if (!state.modal) {
+          layer.hidden = true;
+          layer.innerHTML = '';
+          shell.inert = false;
+          return;
+        }
+        const note = getNote(state.modal.noteId);
+        const title = note ? displayTitle(note) : '这张便签';
+        layer.hidden = false;
+        layer.innerHTML = `
+          <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalText">
+            <div class="modal-icon">${icon('trash')}</div>
+            <h2 id="modalTitle">永久删除这张便签？</h2>
+            <p id="modalText">“${escapeHtml(title)}”将被永久删除，之后无法恢复，内容也不会再保留。</p>
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" data-modal-action="cancel">取消</button>
+              <button type="button" class="btn-danger" data-modal-action="confirm">永久删除</button>
+            </div>
+          </div>
+        `;
+        shell.inert = true;
+        const cancel = layer.querySelector('[data-modal-action="cancel"]');
+        if (cancel) cancel.focus();
+      }
+      function onModalClick(event) {
+        if (event.target === $('#modalLayer')) {
+          closeModal();
+          return;
+        }
+        const action = event.target.closest('[data-modal-action]')?.dataset.modalAction;
+        if (!action) return;
+        if (action === 'cancel') {
+          closeModal();
+          return;
+        }
+        if (action === 'confirm' && state.modal?.type === 'delete-forever') {
+          const noteId = state.modal.noteId;
+          state.notes = state.notes.filter((note) => note.id !== noteId);
+          state.save.delete(noteId);
+          state.modal = null;
+          markCustom();
+          syncSelection();
+          renderModal();
+          renderAll();
+          showToast('已永久删除');
+        }
+      }
+      function showToast(message) {
+        const toast = $('#toast');
+        toast.textContent = message;
+        toast.classList.add('is-visible');
+        if (state.toastTimer) clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 1900);
+      }
+
+      /* ---------- scenarios ---------- */
+      function applyScenario(name) {
+        state.notes = seedNotes();
+        state.query = '';
+        state.filter = 'all';
+        state.view = 'manager';
+        state.menuOpenId = null;
+        state.modal = null;
+        state.selectedId = 'n1';
+        state.save = new Map();
+        for (const timer of state.saveTimers.values()) clearTimeout(timer);
+        state.saveTimers = new Map();
+        state.scenario = name;
+        if (name === 'empty') {
+          state.notes = [];
+          state.selectedId = null;
+        }
+        if (name === 'noresults') {
+          state.query = '火星计划';
+          state.selectedId = null;
+        }
+        if (name === 'archived') {
+          state.filter = 'archived';
+          const firstArchived = state.notes.find((note) => note.archived && !note.deleted);
+          state.selectedId = firstArchived ? firstArchived.id : null;
+        }
+        if (name === 'trash' || name === 'confirm') {
+          state.filter = 'trash';
+          const firstTrash = state.notes.find((note) => note.deleted);
+          state.selectedId = firstTrash ? firstTrash.id : null;
+        }
+        renderAll();
+        if (name === 'confirm' && state.selectedId) {
+          state.modal = { type: 'delete-forever', noteId: state.selectedId };
+          renderModal();
+        }
+      }
+
+      /* ---------- events ---------- */
+      $('#newNoteBtn').addEventListener('click', () => {
+        markCustom();
+        createNote();
+      });
+      $('.proto-platform').addEventListener('click', (event) => {
+        const value = event.target.closest('[data-platform-opt]')?.dataset.platformOpt;
+        if (!value) return;
+        state.platform = value;
+        renderControls();
+      });
+      $('.proto-theme').addEventListener('click', (event) => {
+        const value = event.target.closest('[data-theme-opt]')?.dataset.themeOpt;
+        if (!value) return;
+        state.theme = value;
+        renderControls();
+      });
+      $('.proto-view').addEventListener('click', (event) => {
+        const value = event.target.closest('[data-view-opt]')?.dataset.viewOpt;
+        if (!value) return;
+        state.view = value;
+        state.menuOpenId = null;
+        renderControls();
+        renderDesktopNote();
+      });
+      $('.proto-scenarios').addEventListener('click', (event) => {
+        const value = event.target.closest('[data-scenario]')?.dataset.scenario;
+        if (!value) return;
+        applyScenario(value);
+      });
+      $('#nav').addEventListener('click', (event) => {
+        const value = event.target.closest('[data-filter]')?.dataset.filter;
+        if (!value) return;
+        state.filter = value;
+        state.query = '';
+        state.menuOpenId = null;
+        syncSelection();
+        renderAll();
+      });
+      $('#searchInput').addEventListener('input', (event) => {
+        state.query = event.target.value;
+        if (state.view === 'desktop') {
+          state.view = 'manager';
+          renderControls();
+        }
+        syncSelection();
+        markCustom();
+        renderSidebar();
+        renderList();
+        renderEditor();
+        renderDesktopNote();
+        $('#searchClear').hidden = !state.query;
+      });
+      $('#searchInput').addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && state.query) {
+          event.preventDefault();
+          clearSearch();
+        }
+      });
+      function clearSearch() {
+        state.query = '';
+        syncSelection();
+        renderAll();
+        $('#searchInput').focus();
+      }
+      $('#searchClear').addEventListener('click', clearSearch);
+      $('#noteList').addEventListener('click', (event) => {
+        const card = event.target.closest('[data-note-id]');
+        if (!card) return;
+        state.selectedId = getNote(card.dataset.noteId)?.id ?? null;
+        state.menuOpenId = null;
+        renderList();
+        renderEditor();
+        renderDesktopNote();
+      });
+      $('#editorPane').addEventListener('input', (event) => {
+        const target = event.target;
+        if (target.id !== 'titleInput' && target.id !== 'bodyInput') return;
+        const note = selectedNote();
+        if (!note) return;
+        markCustom();
+        onTextInput(note, target.id === 'titleInput' ? 'title' : 'body', target.value, 'editor');
+      });
+      $('#editorPane').addEventListener('click', (event) => {
+        const note = selectedNote();
+        if (!note) {
+          const emptyAction = event.target.closest('[data-empty-action]')?.dataset.emptyAction;
+          if (emptyAction === 'new') createNote();
+          if (emptyAction === 'clear-search') clearSearch();
+          return;
+        }
+        const placementButton = event.target.closest('[data-placement]');
+        if (placementButton) {
+          setPlacement(note.id, placementButton.dataset.placement);
+          return;
+        }
+        const colorButton = event.target.closest('[data-color]');
+        if (colorButton) {
+          if (note.archived || note.deleted) return;
+          note.color = colorButton.dataset.color;
+          markCustom();
+          renderEditor();
+          renderList();
+          renderDesktopNote();
+          showToast(`已换成「${COLOR_LABELS[note.color]}」`);
+          return;
+        }
+        const actionButton = event.target.closest('[data-editor-action]');
+        if (!actionButton) return;
+        const action = actionButton.dataset.editorAction;
+        if (action === 'archive') archiveNote(note.id);
+        if (action === 'unarchive') unarchiveNote(note.id);
+        if (action === 'trash') trashNote(note.id);
+        if (action === 'restore') restoreNote(note.id);
+        if (action === 'delete-forever') openDeleteModal(note.id);
+      });
+      $('#noteWindow').addEventListener('input', (event) => {
+        const target = event.target;
+        if (target.id !== 'noteTitleInput' && target.id !== 'noteTextInput') return;
+        const note = currentDisplayedNote();
+        if (!note) return;
+        markCustom();
+        onTextInput(note, target.id === 'noteTitleInput' ? 'title' : 'body', target.value, 'desktop');
+      });
+      $('#noteWindow').addEventListener('click', (event) => {
+        event.stopPropagation();
+        const placeholderAction = event.target.closest('[data-placeholder-action]')?.dataset.placeholderAction;
+        if (placeholderAction) {
+          if (placeholderAction === 'new') {
+            createNote();
+            return;
+          }
+          if (placeholderAction === 'show') {
+            const note = selectedNote() || state.notes.find(activeNote);
+            if (note) setPlacement(note.id, 'desktop');
+            return;
+          }
+        }
+        const actionButton = event.target.closest('[data-note-action]');
+        if (!actionButton) return;
+        const note = currentDisplayedNote();
+        if (!note) return;
+        const action = actionButton.dataset.noteAction;
+        if (action === 'menu') {
+          state.menuOpenId = state.menuOpenId === note.id ? null : note.id;
+          renderDesktopNote();
+          return;
+        }
+        if (action === 'manager') {
+          state.view = 'manager';
+          state.filter = 'all';
+          state.query = '';
+          state.selectedId = note.id;
+          state.menuOpenId = null;
+          renderAll();
+          return;
+        }
+        if (action === 'new') {
+          state.menuOpenId = null;
+          createNote();
+          return;
+        }
+        if (action === 'placement') {
+          setPlacement(note.id, actionButton.dataset.placement);
+          return;
+        }
+        if (action === 'archive') {
+          archiveNote(note.id);
+          return;
+        }
+        if (action === 'trash') {
+          trashNote(note.id);
+        }
+      });
+      document.addEventListener('click', (event) => {
+        if (state.menuOpenId && !event.target.closest('.note-window')) {
+          state.menuOpenId = null;
+          renderDesktopNote();
+        }
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          if (state.modal) {
+            closeModal();
+            return;
+          }
+          if (state.menuOpenId) {
+            state.menuOpenId = null;
+            renderDesktopNote();
+          }
+        }
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && !state.modal) {
+          if (state.view === 'manager') {
+            event.preventDefault();
+            $('#searchInput').focus();
+          }
+        }
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'n' && !state.modal) {
+          event.preventDefault();
+          createNote();
+        }
+      });
+      $('#modalLayer').addEventListener('click', onModalClick);
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

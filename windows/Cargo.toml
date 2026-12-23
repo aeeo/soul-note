@@ -1,0 +1,47 @@
+[package]
+name = "soul-note-windows"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+# 锁定的 tauri 2.13.1 / tauri-build 2.8.1 要求 Rust 1.92。
+rust-version = "1.92"
+description = "SoulNote 的 Windows 实现：Tauri 2 界面、Rust CLI 与本地便签核心"
+publish = false
+
+[lib]
+name = "soul_note_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "soul-note-cli"
+path = "src/bin/soul-note-cli.rs"
+
+[[bin]]
+name = "soul-note"
+path = "src/bin/soul-note.rs"
+required-features = ["gui"]
+
+[features]
+default = []
+# Tauri 只给 GUI 二进制；CLI 与测试不链接 Tauri。
+gui = ["dep:tauri"]
+
+[build-dependencies]
+serde_json = "1"
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+fs2 = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+# 应用没有需要跨 panic 保留的进程内状态；与 MCP helper 保持一致。
+panic = "abort"

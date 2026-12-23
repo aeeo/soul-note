@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SoulNote",
+  "version": "0.1.0",
+  "identifier": "space.soul.note",
+  "build": {
+    "frontendDist": "web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "manager",
+        "title": "灵魂便签",
+        "width": 1040,
+        "height": 720,
+        "minWidth": 880,
+        "minHeight": 560,
+        "resizable": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": [],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "shortDescription": "贴在桌面上的轻便备忘录：随手记，随时找",
+    "longDescription": "SoulNote 在桌面层或悬浮层显示可编辑的文本便签，并在管理器中新建、搜索、归档、恢复与永久删除便签。"
+  }
+}

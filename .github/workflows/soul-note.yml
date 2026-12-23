@@ -1,0 +1,94 @@
+# [open-source-migrate.mjs 自动迁移] 已从 soul-space 的 monorepo workflow 适配到独立仓库，
+# 请在合并前检查一遍 working-directory / 产物路径是否仍然正确。
+name: soul-note
+
+on:
+  push:
+      pull_request:
+      workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soul-note-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            mcp -> target
+
+      - name: Install root test dependencies
+        run: npm ci
+
+      - name: Swift tests
+        run: swift test
+
+      - name: Build app bundle, CLI and native MCP helper
+        run: bash scripts/build-app.sh
+
+      - name: Verify app signature
+        run: codesign --verify --strict --verbose=2 build/SoulNote.app
+
+      - name: Project acceptance
+        run: node accept.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoulNote-macos
+          path: |
+            build/SoulNote.app
+            build/acceptance.json
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            windows -> target
+            mcp -> target
+
+      - name: Install root test dependencies
+        run: npm ci
+
+      - name: Rust tests
+        run: cargo test --locked --manifest-path windows/Cargo.toml
+
+      - name: Build Windows portable package
+        run: node scripts/package-windows.mjs
+
+      - name: Project acceptance
+        run: node accept.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoulNote-windows-x64
+          path: |
+            build/windows-x64
+            dist/SoulNote-*-windows-x64.zip
+            dist/SHA256SUMS-windows-x64
+            build/acceptance.json

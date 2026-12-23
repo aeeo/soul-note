@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>灵魂便签</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="note-page">
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M6.5 3.5h8.6l2.4 2.4v14.6h-11z"/><path d="M15.1 3.5V6h2.4"/><path d="M9 11h6M9 14.5h4"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+    <symbol id="i-float" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="13" height="13" rx="2"/><path d="M4 15.5V5.5A1.5 1.5 0 0 1 5.5 4h10"/></symbol>
+    <symbol id="i-hidden" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.8 10.8 0 0 1 12 5c5 0 9 4 9 7 0 1.2-.7 2.6-1.9 3.8M6.3 6.7C4.4 8.1 3 10 3 12c0 3 4 7 9 7 1.3 0 2.5-.3 3.6-.7"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="4" rx="1"/><path d="M5 8v11h14V8"/><path d="M9.5 12h5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 6.5h15"/><path d="M9 6.5V4h6v2.5"/><path d="M7 6.5l.8 13h8.4l.8-13"/><path d="M10 10.5v5M14 10.5v5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-manager" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
+  </svg>
+
+  <main class="note-window tone-amber" id="noteRoot" data-current-placement="desktop" hidden>
+    <div class="note-topbar">
+      <div class="note-drag" id="noteDrag" title="拖动便签">
+        <span class="drag-grip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      </div>
+      <div class="note-top-actions">
+        <button type="button" class="note-icon-btn" id="openManagerBtn" title="打开管理器" aria-label="打开管理器">
+          <svg class="icon" aria-hidden="true"><use href="#i-manager"></use></svg>
+        </button>
+        <button type="button" class="note-icon-btn" id="menuButton" title="更多" aria-label="更多操作" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-more"></use></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="note-menu" id="noteMenu" role="menu" hidden>
+      <button type="button" id="menuNew" role="menuitem">
+        <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>新建便签
+      </button>
+      <button type="button" id="menuManager" role="menuitem">
+        <svg class="icon" aria-hidden="true"><use href="#i-manager"></use></svg>打开管理器
+      </button>
+      <div class="menu-sep"></div>
+      <button type="button" data-placement="desktop" role="menuitemradio">
+        <svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg>桌面
+        <span class="menu-check"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+      </button>
+      <button type="button" data-placement="float" role="menuitemradio">
+        <svg class="icon" aria-hidden="true"><use href="#i-float"></use></svg>悬浮
+        <span class="menu-check"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+      </button>
+      <button type="button" data-placement="hidden" role="menuitemradio">
+        <svg class="icon" aria-hidden="true"><use href="#i-hidden"></use></svg>隐藏
+        <span class="menu-check"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>
+      </button>
+      <div class="menu-sep"></div>
+      <button type="button" id="menuArchive" role="menuitem">
+        <svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg>归档
+      </button>
+      <button type="button" id="menuTrash" class="danger" role="menuitem">
+        <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>移到回收站
+      </button>
+    </div>
+
+    <div class="note-body">
+      <input class="note-title-input" id="noteTitle" type="text" placeholder="便签标题" aria-label="便签标题">
+      <textarea class="note-text-input" id="noteBody" placeholder="写点什么…" aria-label="便签正文"></textarea>
+    </div>
+    <footer class="note-footer">
+      <span class="note-save" id="noteSave">读取中…</span>
+      <span class="note-mode-chip" id="noteMode">
+        <svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg>桌面
+      </span>
+    </footer>
+    <span class="note-resize-grip" id="noteResize" aria-hidden="true"></span>
+  </main>
+
+  <div class="note-fatal" id="noteFatal" hidden>
+    <div>
+      <strong>无法打开这张便签</strong>
+      <span id="noteFatalText">便签可能已被删除。</span>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="note.js"></script>
+</body>
+</html>
