@@ -8,6 +8,10 @@ func noteErrorText(_ error: Error) -> String {
     return error.localizedDescription
 }
 
+func isNoteConflict(_ error: Error) -> Bool {
+    (error as? NoteError)?.code == "conflict"
+}
+
 func noteClock(_ milliseconds: UInt64) -> String {
     let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000.0)
     let components = Calendar.current.dateComponents([.hour, .minute], from: date)

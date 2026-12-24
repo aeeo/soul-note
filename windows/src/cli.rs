@@ -140,9 +140,7 @@ fn run_command(args: &[String]) -> Result<Value, Failure> {
             }
             let note = store.get(id)?;
             let view = store.snapshot()?;
-            let mut value = note_result(&note, &view);
-            value.as_object_mut().map(|object| object.remove("counts"));
-            Ok(value)
+            Ok(note_result(&note, &view))
         }
         "create" => {
             let mut title = String::new();
@@ -196,17 +194,8 @@ fn run_command(args: &[String]) -> Result<Value, Failure> {
                     "update 至少提供 --title / --body / --color / --placement 之一",
                 ));
             }
-            if title.is_some() || body.is_some() {
-                let (_, _) = store.update_text(id, title.as_deref(), body.as_deref())?;
-            }
-            if let Some(color) = color {
-                store.set_color(id, color)?;
-            }
-            if let Some(placement) = placement {
-                store.set_placement(id, placement)?;
-            }
-            let note = store.get(id)?;
-            let view = store.snapshot()?;
+            let (note, view) =
+                store.update(id, title.as_deref(), body.as_deref(), color, placement)?;
             Ok(note_result(&note, &view))
         }
         "archive" | "unarchive" | "trash" | "restore" => {

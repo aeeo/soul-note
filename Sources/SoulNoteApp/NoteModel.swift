@@ -108,12 +108,15 @@ final class NoteModel: ObservableObject {
         reloadFromStore(syncSelection: true)
     }
 
-    private func reloadFromStore(syncSelection: Bool) {
+    @discardableResult
+    private func reloadFromStore(syncSelection: Bool) -> Bool {
         do {
             apply(try store.snapshot(), syncSelection: syncSelection)
+            return true
         } catch {
             isLoading = false
             errorMessage = noteErrorText(error)
+            return false
         }
     }
 
@@ -223,6 +226,12 @@ final class NoteModel: ObservableObject {
         _ = commitDraft()
     }
 
+    /// 退出被中止后让仍然 dirty 的草稿重新进入防抖保存，不必等用户再编辑。
+    func retryPendingDraft() {
+        guard isDirty, !isSaving else { return }
+        scheduleSave()
+    }
+
     @discardableResult
     func commitDraft() -> Bool {
         saveTask?.cancel()
@@ -235,8 +244,10 @@ final class NoteModel: ObservableObject {
         guard note.isActive else {
             isDirty = false
             isSaving = false
-            errorMessage = "这张便签已归档或移到回收站，未保存的修改没有写入。"
-            return false
+            let message = "这张便签已归档或移到回收站，未保存的修改没有写入。"
+            let reloaded = reloadFromStore(syncSelection: true)
+            errorMessage = message
+            return reloaded
         }
         isSaving = true
         do {
@@ -247,10 +258,19 @@ final class NoteModel: ObservableObject {
             )
             isSaving = false
             apply(result.view, syncSelection: false)
+            errorMessage = nil
             onStoreChanged?()
             return true
         } catch {
             isSaving = false
+            if isNoteConflict(error) {
+                // 外部归档/回收站导致保存冲突：清掉卡住的草稿，载入外部最新状态并提示。
+                isDirty = false
+                let message = "这张便签已在外部被归档或移到回收站，未保存的修改没有写入。"
+                let reloaded = reloadFromStore(syncSelection: true)
+                errorMessage = message
+                return reloaded
+            }
             isDirty = true
             errorMessage = noteErrorText(error)
             return false

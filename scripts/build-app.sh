@@ -4,6 +4,7 @@
 # tools/mac-sign.mjs 的签名只保证本机可运行；分发需要开发者证书、公证与重新授权。
 #
 # 环境变量：
+#   UNIVERSAL=1     同时构建 arm64 与 x86_64（发布包用；默认只构本机架构）
 #   BUILD_NUMBER=n  覆盖 CFBundleVersion
 #   SWIFT_FLAGS=""  追加给 swift build 的参数
 set -euo pipefail
@@ -23,6 +24,9 @@ if [ -z "$VERSION" ]; then
 fi
 
 SWIFT_ARGS=(-c "$CONFIG")
+if [ "${UNIVERSAL:-0}" = "1" ]; then
+  SWIFT_ARGS+=(--arch arm64 --arch x86_64)
+fi
 if [ -n "${SWIFT_FLAGS:-}" ]; then
   # shellcheck disable=SC2206
   EXTRA_FLAGS=($SWIFT_FLAGS)
@@ -34,7 +38,17 @@ swift build "${SWIFT_ARGS[@]}"
 BIN_DIR="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
 
 echo "==> cargo build --release --locked（MCP helper）"
-(cd mcp && cargo build --release --locked)
+if [ "${UNIVERSAL:-0}" = "1" ]; then
+  (cd mcp && cargo build --release --locked --target aarch64-apple-darwin)
+  (cd mcp && cargo build --release --locked --target x86_64-apple-darwin)
+  mkdir -p mcp/target/release
+  lipo -create \
+    mcp/target/aarch64-apple-darwin/release/soul-note-mcp \
+    mcp/target/x86_64-apple-darwin/release/soul-note-mcp \
+    -output mcp/target/release/soul-note-mcp
+else
+  (cd mcp && cargo build --release --locked)
+fi
 
 echo "==> assemble $APP"
 rm -rf "$APP"
@@ -67,7 +81,11 @@ cp Resources/AppIcon-512.png "$ICONSET/icon_512x512.png"
 cp Resources/AppIcon-1024.png "$ICONSET/icon_512x512@2x.png"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-node ../tools/mac-sign.mjs "$APP" --nested
+if [ ! -f tools/mac-sign.mjs ]; then
+  echo "error: 找不到 tools/mac-sign.mjs" >&2
+  exit 1
+fi
+node tools/mac-sign.mjs "$APP" --nested
 
 echo "built $APP"
 echo "版本 ${VERSION}，构建号 ${BUILD_NUMBER}"

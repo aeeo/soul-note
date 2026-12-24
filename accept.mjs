@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLATFORM = process.platform;
+const MCP_PROTOCOL = '2025-11-25';
 const STARTED_AT = Date.now();
 const VERSION = (() => {
   const swift = fs.readFileSync(path.join(HERE, 'Sources/SoulNoteCore/Version.swift'), 'utf8');
@@ -59,7 +60,7 @@ const EXPECTED_TOOLS = [
 const MANUAL = [
   'Windows 托盘图标与左右键菜单、窗口真实层级、多显示器、高 DPI 与锁屏后的行为需在真实桌面人工抽查；本脚本的 GUI 冒烟验证 WebView2 中管理器与便签页真实加载、标题编辑落盘、便签窗口同步、CLI 外部同步与核心搜索。',
   'macOS 真机窗口交互（拖动、右下角缩放、桌面层/悬浮层焦点、菜单栏菜单）需在 macOS 14+ 人工验收；本脚本在 macOS 侧覆盖产物、CLI 与 MCP。',
-  '应用退出后重启、系统重启与跨显示器移动后的窗口恢复需人工抽查；自动化只验证 notes.json 的几何写入。',
+  '应用退出后重启、系统重启、拖动/缩放与跨显示器移动后的窗口恢复需人工抽查；本验收脚本不检查窗口几何写入或恢复，只有各平台单元测试覆盖 set_window 落盘。',
 ];
 
 function sleep(ms) {
@@ -128,6 +129,118 @@ function cliJSON(args, dataDir, id, expectedStatus = 0) {
 
 function check(id, run) {
   return { id, run };
+}
+
+function startMcp(command, args, env) {
+  const child = spawn(command, args, {
+    cwd: HERE,
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  let buffer = '';
+  let stderr = '';
+  let exited = false;
+  let exitInfo = '服务未退出';
+  let nextId = 1;
+  const pending = new Map();
+  const exitPromise = new Promise((resolve) => {
+    child.on('exit', (code, signal) => {
+      exited = true;
+      exitInfo = stderr.trim() || `退出码 ${code}，信号 ${signal}`;
+      for (const [id, entry] of pending) {
+        clearTimeout(entry.timer);
+        entry.reject(new Error(`MCP 提前退出：${exitInfo}`));
+        pending.delete(id);
+      }
+      resolve(code ?? 1);
+    });
+  });
+  child.on('error', (error) => {
+    exitInfo = error.message;
+    for (const [id, entry] of pending) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error(`MCP 启动失败：${error.message}`));
+      pending.delete(id);
+    }
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk;
+    while (true) {
+      const index = buffer.indexOf('\n');
+      if (index < 0) break;
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      if (!line) continue;
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch (error) {
+        for (const [id, entry] of pending) {
+          clearTimeout(entry.timer);
+          entry.reject(new Error(`MCP stdout 不是 JSON：${error.message}；${line.slice(0, 160)}`));
+          pending.delete(id);
+        }
+        continue;
+      }
+      if (message.id !== undefined && pending.has(message.id)) {
+        const entry = pending.get(message.id);
+        pending.delete(message.id);
+        clearTimeout(entry.timer);
+        entry.resolve(message);
+      }
+    }
+  });
+  function sendRaw(message) {
+    if (exited) throw new Error(`MCP 已退出：${exitInfo}`);
+    child.stdin.write(`${JSON.stringify(message)}\n`);
+  }
+  function request(method, params, timeoutMs = 15000) {
+    const id = nextId;
+    nextId += 1;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const entry = pending.get(id);
+        pending.delete(id);
+        reject(new Error(`MCP ${method} 在 ${timeoutMs}ms 内没有响应；${stderr.trim() || exitInfo}`));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      try {
+        sendRaw({ jsonrpc: '2.0', id, method, params });
+      } catch (error) {
+        clearTimeout(timer);
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+  function notify(method, params) {
+    sendRaw({ jsonrpc: '2.0', method, params });
+  }
+  async function close() {
+    try {
+      child.stdin.end();
+    } catch {
+      // 已退出
+    }
+    const done = await Promise.race([
+      exitPromise.then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 2500)),
+    ]);
+    if (!done) {
+      try {
+        child.kill();
+      } catch {
+        // 已退出
+      }
+    }
+  }
+  return { request, notify, close };
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +314,12 @@ const checks = [
     return '版本、status、list 与错误 JSON 契约通过';
   }),
 
+  check('js-save-gate', async () => {
+    const result = run(process.execPath, ['windows/tests/save-gate.test.mjs']);
+    expect(result.status === 0, `保存 gate 测试失败：${firstLine(result.stderr || result.stdout)}`);
+    return '保存 gate 测试通过：flush 在途保存结束后才重新判定 dirty 并回报结果';
+  }),
+
   check('cli-lifecycle', async () => {
     const dataDir = tempDir();
     const create1 = cliJSON([
@@ -239,9 +358,11 @@ const checks = [
     expect(queryNone.report.notes.length === 0, '全词匹配不应命中');
 
     const get = cliJSON(['get', '1'], dataDir, 'get 1');
-    expect(get.report.note.title === '周末采购' && get.report.counts === undefined,
-      'get 输出不是单条 note + revision');
+    expect(get.report.note.title === '周末采购' && get.report.counts?.all === 3
+      && get.report.counts?.desktop === 2,
+      'get 输出应包含单条 note、revision 与 counts');
 
+    const beforeUpdate = cliJSON(['status'], dataDir, 'status before update');
     const update = cliJSON([
       'update', '1',
       '--title', '周末采购（改）',
@@ -252,6 +373,9 @@ const checks = [
     const updated = update.report.note;
     expect(updated.title === '周末采购（改）' && updated.color === 'rose' && updated.placement === 'float',
       'update 没有同时修改标题、正文、颜色和位置');
+    expect(updated.body === '咖啡豆 燕麦奶 柠檬 罗勒 一束花', 'update 没有写入正文');
+    expect(update.report.revision === beforeUpdate.report.revision + 1,
+      '一次 update 应只增加一个 revision');
 
     const archive = cliJSON(['archive', '2'], dataDir, 'archive 2');
     expect(archive.report.note.archived === true && archive.report.note.placement === 'hidden',
@@ -343,13 +467,28 @@ const checks = [
       '缺少 version 的 notes.json 应返回 corrupt');
     expect(fs.readFileSync(file).equals(missingVersion), '缺少 version 的 notes.json 被覆盖了');
 
+    const nullCases = [
+      ['notes: null', '{"version":1,"nextId":0,"revision":0,"notes":null}\n'],
+      ['nextId: null', '{"version":1,"nextId":null,"revision":0,"notes":[]}\n'],
+      ['revision: null', '{"version":1,"nextId":0,"revision":null,"notes":[]}\n'],
+      ['缺少 notes', '{"version":1,"nextId":0,"revision":0}\n'],
+    ];
+    for (const [label, text] of nullCases) {
+      const bytes = Buffer.from(text, 'utf8');
+      fs.writeFileSync(file, bytes);
+      result = runCLI(['list'], dataDir);
+      expect(result.status === 1 && jsonFrom(result, `list ${label}`).error?.code === 'corrupt',
+        `根字段 ${label} 应返回 corrupt`);
+      expect(fs.readFileSync(file).equals(bytes), `根字段 ${label} 的 notes.json 被覆盖了`);
+    }
+
     const future = Buffer.from('{"version":2,"nextId":0,"revision":0,"notes":[]}\n', 'utf8');
     fs.writeFileSync(file, future);
     result = runCLI(['list'], dataDir);
     expect(result.status === 1 && jsonFrom(result, 'list future').error?.code === 'unsupported',
       '不支持的版本应返回 unsupported');
     expect(fs.readFileSync(file).equals(future), '不支持版本的 notes.json 被覆盖了');
-    return '损坏、空白、非 UTF-8、缺少 version 和未来版本的 notes.json 都不会被静默覆盖';
+    return '损坏、空白、非 UTF-8、缺少/为 null 的根字段、缺少 version 和未来版本的 notes.json 都不会被静默覆盖';
   }),
 
   check('mcp-declaration', async () => {
@@ -376,10 +515,7 @@ const checks = [
   }),
 
   check('mcp-stdio', async () => {
-    const { Client } = await import('@modelcontextprotocol/client');
-    const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio');
     const dataDir = tempDir();
-    const client = new Client({ name: 'soul-note-accept', version: '1.0.0' });
     const env = Object.fromEntries(
       Object.entries({
         ...process.env,
@@ -399,59 +535,60 @@ const checks = [
         throw new Error(`${label} 返回不是 JSON：${error.message}`);
       }
     };
+    const client = startMcp(MCP, ['--mcp-stdio'], env);
+    const callTool = async (name, args) => {
+      const response = await client.request('tools/call', { name, arguments: args });
+      expect(!response.error, `${name} 返回协议错误：${JSON.stringify(response.error)}`);
+      return response.result;
+    };
     try {
-      await client.connect(new StdioClientTransport({
-        command: MCP,
-        args: ['--mcp-stdio'],
-        env,
-        stderr: 'ignore',
-      }));
-      const listed = await client.listTools();
-      const names = (listed.tools || []).map((tool) => tool.name).sort();
+      const initialized = await client.request('initialize', {
+        protocolVersion: MCP_PROTOCOL,
+        capabilities: {},
+        clientInfo: { name: 'soul-note-accept', version: '1.0.0' },
+      });
+      expect(!initialized.error && initialized.result?.serverInfo, 'initialize 响应缺少 serverInfo');
+      client.notify('notifications/initialized', {});
+      const listed = await client.request('tools/list', {});
+      expect(!listed.error, `tools/list 返回错误：${JSON.stringify(listed.error)}`);
+      const listedTools = listed.result?.tools || [];
+      const names = listedTools.map((tool) => tool.name).sort();
       expect(JSON.stringify(names) === JSON.stringify(EXPECTED_TOOLS), 'stdio tools/list 与 --mcp-list 不一致');
 
-      const status = valueOf(await client.callTool({ name: 'soulnote_status', arguments: {} }), 'soulnote_status');
+      const status = valueOf(await callTool('soulnote_status', {}), 'soulnote_status');
       expect(status.ok === true && status.version === VERSION, 'soulnote_status 没有返回正确版本');
 
-      const created = valueOf(await client.callTool({
-        name: 'soulnote_create',
-        arguments: { title: 'MCP 验收', body: '来自真实 stdio 客户端', color: 'sky', placement: 'hidden' },
+      const created = valueOf(await callTool('soulnote_create', {
+        title: 'MCP 验收', body: '来自真实 stdio 客户端', color: 'sky', placement: 'hidden',
       }), 'soulnote_create');
       expect(created.ok === true && created.note?.id === 1, 'soulnote_create 没有返回 id=1');
 
-      const listedNotes = valueOf(await client.callTool({
-        name: 'soulnote_list',
-        arguments: { filter: 'all', query: '真实 stdio' },
+      const listedNotes = valueOf(await callTool('soulnote_list', {
+        filter: 'all', query: '真实 stdio',
       }), 'soulnote_list');
       expect(listedNotes.notes?.length === 1 && listedNotes.notes[0].id === 1, 'soulnote_list 没有看到刚创建的便签');
 
-      const updated = valueOf(await client.callTool({
-        name: 'soulnote_update',
-        arguments: { id: 1, body: '' },
+      const updated = valueOf(await callTool('soulnote_update', {
+        id: 1, body: '',
       }), 'soulnote_update');
       expect(updated.ok === true && updated.note?.body === '', 'MCP 无法用空字符串清空正文');
 
-      const unconfirmed = await client.callTool({
-        name: 'soulnote_delete',
-        arguments: { id: 1, confirm: false },
-      });
+      const unconfirmed = await callTool('soulnote_delete', { id: 1, confirm: false });
       expect(unconfirmed.isError === true && /needs-confirm/.test(textOf(unconfirmed)),
         'confirm=false 的永久删除应返回 needs-confirm 错误');
 
-      const trashed = valueOf(await client.callTool({
-        name: 'soulnote_trash',
-        arguments: { id: 1 },
+      const trashed = valueOf(await callTool('soulnote_trash', {
+        id: 1,
       }), 'soulnote_trash');
       expect(trashed.note?.deleted === true, 'soulnote_trash 没有把便签移到回收站');
 
-      const deleted = valueOf(await client.callTool({
-        name: 'soulnote_delete',
-        arguments: { id: 1, confirm: true },
+      const deleted = valueOf(await callTool('soulnote_delete', {
+        id: 1, confirm: true,
       }), 'soulnote_delete');
       expect(deleted.deletedId === 1, 'soulnote_delete 没有永久删除');
       return '真实 stdio 握手、tools/list、status、create、list、update 清空正文、trash、delete 与确认守卫通过';
     } finally {
-      await client.close().catch(() => {});
+      await client.close();
     }
   }),
 
@@ -469,10 +606,7 @@ const checks = [
     const names = (tools || []).map((tool) => tool.name).sort();
     expect(JSON.stringify(names) === JSON.stringify(EXPECTED_TOOLS), 'dev-bridge 列出的工具与原生声明不一致');
 
-    const { Client } = await import('@modelcontextprotocol/client');
-    const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio');
     const dataDir = tempDir();
-    const client = new Client({ name: 'soul-note-bridge-accept', version: '1.0.0' });
     const env = Object.fromEntries(
       Object.entries({
         ...process.env,
@@ -480,27 +614,33 @@ const checks = [
         SOUL_NOTE_DATA_DIR: dataDir,
       }).filter(([, value]) => typeof value === 'string')
     );
+    const client = startMcp(process.execPath, [path.join(HERE, 'mcp/dev-bridge.mjs'), '--mcp-stdio'], env);
     try {
-      await client.connect(new StdioClientTransport({
-        command: process.execPath,
-        args: [path.join(HERE, 'mcp/dev-bridge.mjs'), '--mcp-stdio'],
-        env,
-        stderr: 'ignore',
-      }));
-      const bridged = await client.listTools();
-      const bridgeNames = (bridged.tools || []).map((tool) => tool.name).sort();
+      const initialized = await client.request('initialize', {
+        protocolVersion: MCP_PROTOCOL,
+        capabilities: {},
+        clientInfo: { name: 'soul-note-bridge-accept', version: '1.0.0' },
+      });
+      expect(!initialized.error && initialized.result?.serverInfo, 'dev-bridge initialize 响应缺少 serverInfo');
+      client.notify('notifications/initialized', {});
+      const bridged = await client.request('tools/list', {});
+      expect(!bridged.error, `dev-bridge tools/list 返回错误：${JSON.stringify(bridged.error)}`);
+      const bridgeTools = bridged.result?.tools || [];
+      const bridgeNames = bridgeTools.map((tool) => tool.name).sort();
       expect(JSON.stringify(bridgeNames) === JSON.stringify(EXPECTED_TOOLS),
         '通过 dev-bridge 的 stdio tools/list 与原生声明不一致');
-      const response = await client.callTool({ name: 'soulnote_status', arguments: {} });
-      const text = (response.content || [])
+      const response = await client.request('tools/call', { name: 'soulnote_status', arguments: {} });
+      expect(!response.error, `dev-bridge tools/call 返回错误：${JSON.stringify(response.error)}`);
+      const result = response.result;
+      const text = (result.content || [])
         .filter((item) => item.type === 'text')
         .map((item) => item.text)
         .join('\n');
-      expect(response.isError !== true && JSON.parse(text).ok === true,
+      expect(result.isError !== true && JSON.parse(text).ok === true,
         '通过 dev-bridge 的 soulnote_status 失败');
       return '开发转发器能把 --list 与真实 stdio 转发给原生 helper';
     } finally {
-      await client.close().catch(() => {});
+      await client.close();
     }
   }),
 

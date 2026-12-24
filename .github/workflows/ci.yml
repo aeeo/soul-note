@@ -1,25 +1,34 @@
-# [open-source-migrate.mjs 自动迁移] 已从 soul-space 的 monorepo workflow 适配到独立仓库，
-# 请在合并前检查一遍 working-directory / 产物路径是否仍然正确。
-name: soul-note
+name: CI
 
 on:
   push:
-      pull_request:
-      workflow_dispatch:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: '要检查的 ref；release 调用时传 tag，留空用触发提交'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: soul-note-${{ github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   macos:
-    runs-on: macos-latest
+    name: macOS Swift
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -29,11 +38,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            mcp -> target
-
-      - name: Install root test dependencies
-        run: npm ci
+          workspaces: mcp -> target
 
       - name: Swift tests
         run: swift test
@@ -44,10 +49,14 @@ jobs:
       - name: Verify app signature
         run: codesign --verify --strict --verbose=2 build/SoulNote.app
 
+      - name: Development MCP bridge
+        run: node mcp/dev-bridge.mjs --list
+
       - name: Project acceptance
         run: node accept.mjs
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: SoulNote-macos
           path: |
@@ -55,10 +64,13 @@ jobs:
             build/acceptance.json
 
   windows:
+    name: Windows Tauri 2 + Rust
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -72,19 +84,26 @@ jobs:
             windows -> target
             mcp -> target
 
-      - name: Install root test dependencies
-        run: npm ci
-
       - name: Rust tests
         run: cargo test --locked --manifest-path windows/Cargo.toml
 
+      - name: MCP helper tests
+        run: cargo test --locked --manifest-path mcp/Cargo.toml
+
+      - name: Save-gate regression
+        run: node --test windows/tests/save-gate.test.mjs
+
       - name: Build Windows portable package
         run: node scripts/package-windows.mjs
+
+      - name: Development MCP bridge
+        run: node mcp/dev-bridge.mjs --list
 
       - name: Project acceptance
         run: node accept.mjs
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: SoulNote-windows-x64
           path: |

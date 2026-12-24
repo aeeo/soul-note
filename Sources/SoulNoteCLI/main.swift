@@ -250,7 +250,7 @@ private func runCommand(_ arguments: [String]) -> Int32 {
             try unknownArguments(arguments, from: index)
             let note = try store.get(id: id)
             let view = try store.snapshot()
-            printJSON(NoteResponse(note: note, revision: view.revision, counts: nil))
+            printJSON(noteResponse(note: note, view: view))
             return 0
 
         case "create":
@@ -301,18 +301,14 @@ private func runCommand(_ arguments: [String]) -> Int32 {
             if title == nil && body == nil && color == nil && placement == nil {
                 throw Failure.usage("update 至少提供 --title / --body / --color / --placement 之一")
             }
-            if title != nil || body != nil {
-                _ = try store.updateText(id: id, title: title, body: body)
-            }
-            if let color {
-                _ = try store.setColor(id: id, color: color)
-            }
-            if let placement {
-                _ = try store.setPlacement(id: id, placement: placement)
-            }
-            let note = try store.get(id: id)
-            let view = try store.snapshot()
-            printJSON(noteResponse(note: note, view: view))
+            let updated = try store.update(
+                id: id,
+                title: title,
+                body: body,
+                color: color,
+                placement: placement
+            )
+            printJSON(noteResponse(note: updated.note, view: updated.view))
             return 0
 
         case "archive", "unarchive", "trash", "restore":

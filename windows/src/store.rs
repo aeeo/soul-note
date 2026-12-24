@@ -232,6 +232,51 @@ impl NoteStore {
         Ok((note, full_view(&store)))
     }
 
+    /// CLI `update` 的事务式更新：一次持锁、一次 revision，字段要么全部生效要么全不生效。
+    pub fn update(
+        &self,
+        id: u64,
+        title: Option<&str>,
+        body: Option<&str>,
+        color: Option<NoteColor>,
+        placement: Option<NotePlacement>,
+    ) -> Result<(Note, StoreView), NoteError> {
+        if title.is_none() && body.is_none() && color.is_none() && placement.is_none() {
+            return Err(NoteError::bad_request(
+                "至少提供 title、body、color 或 placement 之一",
+            ));
+        }
+        if let Some(title) = title {
+            validate_title(title)?;
+        }
+        if let Some(body) = body {
+            validate_body(body)?;
+        }
+        let time = now_ms();
+        let touches_text = title.is_some() || body.is_some();
+        let (note, store) = self.with_lock(true, |store| {
+            let note = find_note_mut(store, id)?;
+            require_active(note)?;
+            if let Some(title) = title {
+                note.title = title.to_string();
+            }
+            if let Some(body) = body {
+                note.body = body.to_string();
+            }
+            if let Some(color) = color {
+                note.color = color;
+            }
+            if let Some(placement) = placement {
+                note.placement = placement;
+            }
+            if touches_text {
+                note.updated_at = time;
+            }
+            Ok(note.clone())
+        })?;
+        Ok((note, full_view(&store)))
+    }
+
     pub fn set_archived(&self, id: u64, archived: bool) -> Result<(Note, StoreView), NoteError> {
         let (note, store) = self.with_lock(true, |store| {
             let note = find_note_mut(store, id)?;

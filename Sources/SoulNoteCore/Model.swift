@@ -140,8 +140,8 @@ public struct Note: Codable, Equatable, Identifiable, Sendable {
     public var isVisible: Bool { isActive && placement != .hidden }
 }
 
-/// `notes.json` 的根对象。version 必须存在且为 1；nextId/revision/notes 缺失时
-/// 按 Rust 端默认值读取。空文件、损坏 JSON 与不支持的版本永远不会被自动覆盖。
+/// `notes.json` 的根对象。version 必须存在且为 1；nextId/revision/notes 必须存在，
+/// 不能为 null（与 Rust 端一致）。空文件、损坏 JSON 与不支持的版本永远不会被自动覆盖。
 public struct Store: Codable, Equatable, Sendable {
     public var version: Int
     public var nextId: UInt64
@@ -170,9 +170,9 @@ public struct Store: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         version = try container.decode(Int.self, forKey: .version)
-        nextId = try container.decodeIfPresent(UInt64.self, forKey: .nextId) ?? 0
-        revision = try container.decodeIfPresent(UInt64.self, forKey: .revision) ?? 0
-        notes = try container.decodeIfPresent([Note].self, forKey: .notes) ?? []
+        nextId = try container.decode(UInt64.self, forKey: .nextId)
+        revision = try container.decode(UInt64.self, forKey: .revision)
+        notes = try container.decode([Note].self, forKey: .notes)
     }
 
     public func encode(to encoder: Encoder) throws {

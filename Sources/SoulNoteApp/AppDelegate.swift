@@ -49,17 +49,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if isTerminating { return .terminateCancel }
         isTerminating = true
+        var failureMessage: String?
         if let model {
             model.onStoreChanged = nil
-            _ = model.commitDraft()
+            if !model.commitDraft() {
+                failureMessage = model.errorMessage ?? "管理器草稿保存失败，已取消退出。"
+            }
         }
         for controller in noteControllers.values {
             controller.model.onStoreChanged = nil
-            _ = controller.model.commitDraft()
+            if !controller.model.commitDraft(), failureMessage == nil {
+                failureMessage = controller.model.lastError ?? "便签草稿保存失败，已取消退出。"
+            }
             controller.persistGeometry()
         }
+        if let failureMessage {
+            // 退出被中止：恢复轮询回调并让管理器显示失败原因，避免静默丢草稿。
+            isTerminating = false
+            restoreStoreChangeCallbacks()
+            model?.errorMessage = failureMessage
+            showManager()
+            model?.retryPendingDraft()
+            for controller in noteControllers.values {
+                controller.model.retryPendingDraft()
+            }
+            return .terminateCancel
+        }
         return .terminateNow
+    }
+
+    private func restoreStoreChangeCallbacks() {
+        model?.onStoreChanged = { [weak self] in
+            self?.syncNoteWindows()
+        }
+        for controller in noteControllers.values {
+            controller.model.onStoreChanged = { [weak self] in
+                self?.syncNoteWindows()
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -251,7 +280,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         syncTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                guard !Task.isCancelled, let self, !self.isTerminating else { return }
+                guard !Task.isCancelled, let self else { return }
+                if self.isTerminating { continue }
                 self.syncNoteWindows()
             }
         }

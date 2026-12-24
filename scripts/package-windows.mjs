@@ -294,7 +294,7 @@ soul-note-cli.exe    命令行（JSON 输出）：list / get / create / update /
                      restore / delete / status；加 --json 仍输出 JSON。
 soul-note-mcp.exe    MCP（stdio）适配程序：由 MCP 客户端按需启动，默认调用同目录的
                      soul-note-cli.exe（可用环境变量 SOUL_NOTE_CLI 覆盖）。
-LICENSE              MIT 许可证全文。
+LICENSE              AGPL-3.0-only 许可证全文。
 README.txt           本文件。
 
 使用
@@ -344,10 +344,10 @@ MCP
 
 构建与许可
 ----------
-源码与问题反馈：https://github.com/aeeo/soul-space （soul-note/）
+源码与问题反馈：https://github.com/aeeo/soul-note
 从源码构建（Windows x64，需 Rust 1.92+ / MSVC Build Tools / WebView2 Runtime / Node）：
   node scripts/package-windows.mjs
-许可：MIT。Copyright © 2026 aeeo。
+许可：AGPL-3.0-only。Copyright © 2026 aeeo。
 `;
 fs.writeFileSync(path.join(stage, 'README.txt'), readme, 'utf8');
 

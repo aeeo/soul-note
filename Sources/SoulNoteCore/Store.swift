@@ -255,6 +255,34 @@ public struct NoteStore {
         return (note, fullView(store: store))
     }
 
+    /// CLI `update` 的事务式更新：一次持锁、一次 revision，字段要么全部生效要么全不生效。
+    public func update(
+        id: UInt64,
+        title: String? = nil,
+        body: String? = nil,
+        color: NoteColor? = nil,
+        placement: NotePlacement? = nil
+    ) throws -> (note: Note, view: StoreView) {
+        if title == nil && body == nil && color == nil && placement == nil {
+            throw NoteError.badRequest("至少提供 title、body、color 或 placement 之一")
+        }
+        if let title { try validateTitle(title) }
+        if let body { try validateBody(body) }
+        let time = nowMilliseconds()
+        let touchesText = title != nil || body != nil
+        let (note, store) = try withLock(bumpRevision: true) { store in
+            let index = try noteIndex(in: store, id: id)
+            try requireActive(store.notes[index])
+            if let title { store.notes[index].title = title }
+            if let body { store.notes[index].body = body }
+            if let color { store.notes[index].color = color }
+            if let placement { store.notes[index].placement = placement }
+            if touchesText { store.notes[index].updatedAt = time }
+            return store.notes[index]
+        }
+        return (note, fullView(store: store))
+    }
+
     public func setArchived(
         id: UInt64,
         archived: Bool

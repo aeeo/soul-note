@@ -183,6 +183,138 @@ fn validation_and_corrupt_file_are_not_overwritten() {
         fs::read_to_string(&path).expect("read missing version store"),
         missing_version
     );
+
+    for (label, raw) in [
+        (
+            "notes: null",
+            r#"{"version":1,"nextId":0,"revision":0,"notes":null}"#,
+        ),
+        (
+            "nextId: null",
+            r#"{"version":1,"nextId":null,"revision":0,"notes":[]}"#,
+        ),
+        (
+            "revision: null",
+            r#"{"version":1,"nextId":0,"revision":null,"notes":[]}"#,
+        ),
+        ("missing notes", r#"{"version":1,"nextId":0,"revision":0}"#),
+        ("missing nextId", r#"{"version":1,"revision":0,"notes":[]}"#),
+        ("missing revision", r#"{"version":1,"nextId":0,"notes":[]}"#),
+    ] {
+        fs::write(&path, raw).expect("write invalid root store");
+        let error = store.load().expect_err("invalid root field must fail");
+        assert_eq!(error.code, "corrupt", "{label}");
+        let error = store
+            .create("新标题", "", NoteColor::Amber, NotePlacement::Desktop)
+            .expect_err("invalid root field blocks writes");
+        assert_eq!(error.code, "corrupt", "{label}");
+        assert_eq!(
+            fs::read_to_string(&path).expect("read invalid root store"),
+            raw,
+            "{label}"
+        );
+    }
+    cleanup(&dir);
+}
+
+#[test]
+fn update_is_one_revision_transaction() {
+    let (store, dir) = store("update-transaction");
+    let (created, base) = store
+        .create("旧标题", "旧正文", NoteColor::Amber, NotePlacement::Desktop)
+        .expect("create");
+    let (updated, view) = store
+        .update(
+            created.id,
+            Some("新标题"),
+            Some("新正文"),
+            Some(NoteColor::Rose),
+            Some(NotePlacement::Float),
+        )
+        .expect("update all fields");
+    assert_eq!(view.revision, base.revision + 1);
+    assert_eq!(updated.title, "新标题");
+    assert_eq!(updated.body, "新正文");
+    assert_eq!(updated.color, NoteColor::Rose);
+    assert_eq!(updated.placement, NotePlacement::Float);
+
+    let before = store.load().expect("load before invalid update");
+    let error = store
+        .update(
+            created.id,
+            Some(&"字".repeat(201)),
+            None,
+            Some(NoteColor::Sage),
+            Some(NotePlacement::Hidden),
+        )
+        .expect_err("invalid title must reject the whole update");
+    assert_eq!(error.code, "invalid");
+    assert_eq!(store.load().expect("load after invalid update"), before);
+
+    store
+        .set_archived(created.id, true)
+        .expect("archive before update");
+    let archived = store.load().expect("load archived");
+    let error = store
+        .update(
+            created.id,
+            Some("不能写入"),
+            Some("不能写入"),
+            Some(NoteColor::Sky),
+            Some(NotePlacement::Desktop),
+        )
+        .expect_err("archived note update must conflict");
+    assert_eq!(error.code, "conflict");
+    assert_eq!(store.load().expect("load after conflict"), archived);
+    cleanup(&dir);
+}
+
+#[test]
+fn concurrent_archive_and_update_never_leaves_partial_fields() {
+    let (store, dir) = store("update-concurrency");
+    for index in 0..24 {
+        let original_title = format!("原始标题 {index}");
+        let (created, _) = store
+            .create(
+                &original_title,
+                "原始正文",
+                NoteColor::Amber,
+                NotePlacement::Desktop,
+            )
+            .expect("create");
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let result = store.update(
+                    created.id,
+                    Some("新标题"),
+                    Some("新正文"),
+                    Some(NoteColor::Rose),
+                    Some(NotePlacement::Float),
+                );
+                if let Err(error) = result {
+                    assert_eq!(error.code, "conflict", "unexpected update error");
+                }
+            });
+            scope.spawn(|| {
+                store
+                    .set_archived(created.id, true)
+                    .expect("archive must succeed");
+            });
+        });
+        let loaded = store.load().expect("load final store");
+        let note = loaded
+            .notes
+            .iter()
+            .find(|note| note.id == created.id)
+            .expect("note still exists");
+        assert!(note.archived);
+        let all_new =
+            note.title == "新标题" && note.body == "新正文" && note.color == NoteColor::Rose;
+        let all_old = note.title == original_title
+            && note.body == "原始正文"
+            && note.color == NoteColor::Amber;
+        assert!(all_new || all_old, "update left partial fields");
+    }
     cleanup(&dir);
 }
 

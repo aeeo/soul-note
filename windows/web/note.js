@@ -10,6 +10,7 @@
   const tauri = window.__TAURI__ || {};
   const invoke = tauri.core && typeof tauri.core.invoke === 'function' ? tauri.core.invoke.bind(tauri.core) : null;
   const listen = tauri.event && typeof tauri.event.listen === 'function' ? tauri.event.listen.bind(tauri.event) : null;
+  const saveGate = window.SoulNoteSaveGate || null;
   const appWindow = tauri.window && typeof tauri.window.getCurrentWindow === 'function'
     ? tauri.window.getCurrentWindow()
     : null;
@@ -67,6 +68,10 @@
     } catch {
       return String(error);
     }
+  }
+
+  function isConflict(error) {
+    return Boolean(error && typeof error === 'object' && error.code === 'conflict');
   }
 
   function timeOnly(timestamp) {
@@ -164,6 +169,25 @@
     }
   }
 
+  /// 外部归档/回收站导致保存冲突：丢弃无法写入的草稿，载入外部最新状态并明确提示。
+  async function recoverConflict() {
+    state.dirty = false;
+    state.saveError = null;
+    state.pendingRefresh = false;
+    await refreshNote();
+    if (state.fatal) {
+      if (els.fatalText) {
+        els.fatalText.textContent = '这张便签已被外部删除、归档或移到回收站，未保存的修改没有写入。';
+      }
+      return;
+    }
+    if (state.note && (state.note.archived || state.note.deleted)) {
+      showFatal('这张便签已被外部归档或移到回收站，未保存的修改没有写入。');
+      return;
+    }
+    showToast('已载入外部最新内容');
+  }
+
   function closeMenu() {
     state.menuOpen = false;
     if (els.menu) els.menu.hidden = true;
@@ -213,6 +237,11 @@
           return true;
         } catch (error) {
           state.saving = false;
+          if (isConflict(error)) {
+            await recoverConflict();
+            // 草稿已丢弃并载入外部最新状态，这次保存算处理完成，flush 不再误报失败。
+            return true;
+          }
           state.saveError = errorText(error);
           state.dirty = true;
           renderSave();
@@ -237,7 +266,26 @@
   }
 
   async function ensureSaved() {
-    return saveNow();
+    return flushDraft();
+  }
+
+  /// flush 入口：先等在途保存（含页面刚清掉 dirty 但 invoke 还没回来的情况），再决定是否还要保存。
+  async function flushDraft() {
+    if (!saveGate) {
+      if (savePromise) {
+        try {
+          await savePromise;
+        } catch {
+          return false;
+        }
+      }
+      return saveNow();
+    }
+    return saveGate.flushDraft({
+      getSavePromise: () => savePromise,
+      isSaving: () => state.saving,
+      save: saveNow,
+    });
   }
 
   async function setPlacement(placement) {
@@ -377,10 +425,19 @@
     });
   }
 
+  async function subscribe(eventName, handler, failureText) {
+    try {
+      await listen(eventName, handler);
+    } catch (error) {
+      showToast(`${failureText}：${errorText(error)}`);
+    }
+  }
+
   async function registerListeners() {
     if (!listen) return;
-    try {
-      await listen('notes-changed', (event) => {
+    // 每个监听独立注册：notes-changed 失败也不能挡住 flush-draft。
+    await Promise.all([
+      subscribe('notes-changed', (event) => {
         const source = event && event.payload && event.payload.source;
         if (source === label) return;
         if (state.dirty || savePromise) {
@@ -388,10 +445,27 @@
           return;
         }
         void refreshNote();
-      });
-    } catch (error) {
-      showToast(`无法监听便签变化：${errorText(error)}`);
-    }
+      }, '无法监听便签变化'),
+      subscribe('flush-draft', (event) => {
+        const token = event && event.payload && event.payload.token;
+        if (token == null) return;
+        void (async () => {
+          let ok = false;
+          let message = null;
+          try {
+            ok = await flushDraft();
+            if (!ok) message = state.saveError || '草稿未保存';
+          } catch (error) {
+            message = errorText(error);
+          }
+          try {
+            await invoke('report_draft_flush', { token, ok, error: message });
+          } catch {
+            // 主进程按超时处理；页面此时无法再回报。
+          }
+        })();
+      }, '无法监听保存请求'),
+    ]);
   }
 
   async function boot() {

@@ -2,7 +2,7 @@
 name = "soul-note-mcp"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "AGPL-3.0-only"
 rust-version = "1.88"
 description = "灵魂便签的 MCP 适配程序：把 MCP 工具调用换成一次应用 CLI 调用"
 publish = false

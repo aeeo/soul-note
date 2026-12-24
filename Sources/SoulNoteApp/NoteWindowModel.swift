@@ -94,6 +94,17 @@ final class NoteWindowModel: ObservableObject {
         }
     }
 
+    @discardableResult
+    private func reloadFromStore() -> Bool {
+        do {
+            apply(try store.snapshot())
+            return true
+        } catch {
+            lastError = noteErrorText(error)
+            return false
+        }
+    }
+
     // MARK: - Draft editing
 
     func updateTitle(_ value: String) {
@@ -122,11 +133,29 @@ final class NoteWindowModel: ObservableObject {
         }
     }
 
+    /// 退出被中止后让仍然 dirty 的草稿重新进入防抖保存，不必等用户再编辑。
+    func retryPendingDraft() {
+        guard isDirty, !isSaving else { return }
+        scheduleSave()
+    }
+
     @discardableResult
     func commitDraft() -> Bool {
         saveTask?.cancel()
         saveTask = nil
-        guard isDirty, let note, note.isActive else { return true }
+        guard isDirty else { return true }
+        guard let note else {
+            isDirty = false
+            return true
+        }
+        guard note.isActive else {
+            isDirty = false
+            isSaving = false
+            let message = "这张便签已归档或移到回收站，未保存的修改没有写入。"
+            let reloaded = reloadFromStore()
+            lastError = message
+            return reloaded
+        }
         isSaving = true
         do {
             let result = try store.updateText(id: noteID, title: title, body: body)
@@ -138,6 +167,14 @@ final class NoteWindowModel: ObservableObject {
             return true
         } catch {
             isSaving = false
+            if isNoteConflict(error) {
+                // 外部归档/回收站导致保存冲突：清掉卡住的草稿，载入外部最新状态并提示。
+                isDirty = false
+                let message = "这张便签已在外部被归档或移到回收站，未保存的修改没有写入。"
+                let reloaded = reloadFromStore()
+                lastError = message
+                return reloaded
+            }
             isDirty = true
             lastError = noteErrorText(error)
             return false

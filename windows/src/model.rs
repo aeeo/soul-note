@@ -138,15 +138,12 @@ impl Note {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Store {
     pub version: u32,
-    #[serde(default)]
     pub next_id: u64,
-    #[serde(default)]
     pub revision: u64,
-    #[serde(default)]
     pub notes: Vec<Note>,
 }
 

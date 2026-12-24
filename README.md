@@ -21,7 +21,7 @@
 
 ## 双栈
 
-按 soul-space 的双栈约定，本应用两端各自实现、各自构建、各自出包：
+本应用两端各自实现、各自构建、各自出包：
 
 | 平台 | 技术栈 | 入口与产物 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@
 
 Windows 的 Tauri 管理器和便签页面通过 Tauri invoke 调用同一 Rust 核心；原生 MCP helper 是可选的自动化入口，不参与 GUI 业务调用。
 
-`project.json` 的 `runtimes.application.shape` 是单值，按双栈约定先写 `swift`；Windows 的 `tauri` 形态在 `language`、`commands` 和 `windows/` 中说明。
+Windows 的 `tauri` 形态在 `windows/` 目录与构建脚本中说明。
 
 ## 数据
 
@@ -74,7 +74,7 @@ Windows 的 Tauri 管理器和便签页面通过 Tauri invoke 调用同一 Rust 
 
 颜色：`amber / sage / sky / rose / lilac`。显示位置：`desktop / float / hidden`。窗口字段是本地窗口恢复信息；两端使用各自平台的屏幕坐标，不跨平台迁移。
 
-写入规则：同一目录内先上 `notes.lock` 文件锁，再写临时文件 `notes.json.tmp`，最后原子替换。`notes.json` 为空、损坏或版本不是 1 时，应用会报错且**不会覆盖**它，避免用默认值把数据写丢。非 Windows 平台写入 `0600` 权限。
+写入规则：同一目录内先上 `notes.lock` 文件锁，再写临时文件 `notes.json.tmp`，最后原子替换。根字段 `version`、`nextId`、`revision`、`notes` 必须同时存在且不能为 `null`（两端行为一致）；`notes.json` 为空、字段缺失或为 `null`、损坏或版本不是 1 时，应用会报错且**不会覆盖**它，避免用默认值把数据写丢。非 Windows 平台写入 `0600` 权限。
 
 ## 构建与运行
 
@@ -111,9 +111,9 @@ open build/SoulNote.app
 
 - `swift build -c release`；
 - `cargo build --release --locked` 构建 `mcp/` 里的 MCP helper；
-- 组装 `build/SoulNote.app`，复制 CLI、MCP helper、`Info.plist` 和 MIT LICENSE；
+- 组装 `build/SoulNote.app`，复制 CLI、MCP helper、`Info.plist` 和 AGPL-3.0-only LICENSE；
 - 用 `Resources/AppIcon-*.png` 通过 `iconutil` 生成 `.icns`（`.icns` 不入库）；
-- 用 `node ../tools/mac-sign.mjs "$APP" --nested` 签名。它是本机签名；对外分发需要开发者证书、公证和重新授权。
+- 用 `node tools/mac-sign.mjs "$APP" --nested` 签名。它是本机签名；对外分发需要开发者证书、公证和重新授权。
 
 macOS 版是菜单栏 App（`LSUIElement`）：没有 Dock 图标；托盘菜单提供「新建便签 / 打开管理器 / 退出」。
 
@@ -122,6 +122,7 @@ macOS 版是菜单栏 App（`LSUIElement`）：没有 Dock 图标；托盘菜单
 - 管理器：左侧筛选；中间搜索和便签列表；右侧编辑。清空搜索、无便签、无匹配、归档为空、回收站为空都有对应空状态。
 - 桌面便签：顶部拖动，右下角手柄缩放；右上角按钮打开管理器或菜单（新建、显示位置、归档、移到回收站）。
 - 默认显示位置是 `desktop`；新建便签会出现在桌面层。管理器关闭只隐藏窗口；Windows 从托盘菜单「退出」，macOS 从菜单栏图标菜单「退出」。
+- 关闭便签/管理器窗口和退出前会先让页面保存草稿；Windows 保存失败或超时会在管理器提示，并给出「放弃草稿并退出」出口（管理器页面本身无响应时也可从托盘菜单使用同名入口）；macOS 保存失败会取消退出并显示原因，随后重新排队保存仍 dirty 的草稿。
 - 归档、移到回收站后内容保留；恢复/取回后显示位置重置为 `hidden`，需要再选显示位置。
 
 ## CLI
@@ -149,6 +150,8 @@ soul-note-cli.exe --version
 ```json
 { "version": 1, "ok": true, "revision": 7, "counts": { "all": 1, "desktop": 1, "archived": 0, "trash": 0 } }
 ```
+
+`list` 另外带 `filter`、`query`、`notes`，`get` 与变更命令带 `note`，`delete` 带 `deletedId`。`update` 在一次文件锁内写入全部给出的字段，只增加一次 `revision`；任一字段校验失败或目标已归档/在回收站时，不写入任何字段。
 
 `status` 是报告应用版本、数据目录和计数的只读命令；它的 `version` 字段是应用版本字符串（例如 `"0.1.0"`），而其他报告的 `version` 是报告协议版本 `1`。失败形状：
 
@@ -185,7 +188,7 @@ node mcp/dev-bridge.mjs --list
 node mcp/dev-bridge.mjs --mcp-stdio
 ```
 
-仓库根 MCP 目前**不挂载**这个 helper（本项目的 `project.json` 没有声明 `entrypoints.mcpServer`），因此 `npm run contracts` 不依赖尚未构建的平台产物；开发期或最终用户都直接把客户端指向 helper 即可。
+客户端配置直接指向 helper；开发期可用上面的 `dev-bridge.mjs`。
 
 工具清单固定 10 个：
 
@@ -198,15 +201,10 @@ node mcp/dev-bridge.mjs --mcp-stdio
 
 ## 验收
 
-项目验收脚本不 import 根 kit/tools，自己写 `build/acceptance.json` 与本地历史：
+项目验收脚本不依赖外部包，自己写 `build/acceptance.json` 与本地历史：
 
 ```bash
-cd /path/to/soul-space # 仓库根
-npm ci
-cd soul-note
 node accept.mjs
-# 或在仓库根：
-npm run accept -- soul-note
 ```
 
 它会检查：
@@ -222,8 +220,8 @@ Windows 的托盘菜单、多显示器、高 DPI、锁屏和多显示器层级�
 
 ### 当前验证状态
 
-- Windows：Cargo/Rust 测试、GUI 构建、release 便携包、真实 CLI、真实 MCP stdio、真实 WebView2 页面加载与后续交互（管理器标题编辑落盘、便签窗口同步、CLI 外部同步、核心搜索/清除）已在本机运行验证（验收 8 项通过、0 跳过）；GitHub Actions 的 Windows job 也通过了 cargo test、打包与验收，但托管 runner 没有交互式桌面，`gui-webview` 项记入 `skipped`。项目验收见执行记录。
-- macOS：Swift 源码已经写完；本仓库当前开发机是 Windows，没有本地 Swift 工具链，因此**未在本地编译**。GitHub Actions 的 `macos-latest` job 已通过 `swift test`、`scripts/build-app.sh`、codesign 校验和项目验收（7 项通过，`gui-webview` 1 项跳过）。**窗口交互仍需 macOS 14+ 真机人工验收**。
+- Windows：Cargo/Rust 测试、GUI 构建、release 便携包、真实 CLI、真实 MCP stdio、真实 WebView2 页面加载与后续交互（管理器标题编辑落盘、便签窗口同步、CLI 外部同步、核心搜索/清除）已在本机运行验证（本轮验收 9 项通过、0 跳过）。
+- macOS：Swift 源码已经写完；本仓库当前开发机是 Windows，没有本地 Swift 工具链，因此**未在本地编译**。macOS 构建与验收需在 macOS 14+ 机器或独立仓库的 GitHub Actions 中运行。**窗口交互仍需 macOS 14+ 真机人工验收**。
 - 未验证：Windows ARM64、MSI、代码签名与 SmartScreen 信誉；macOS 公证与外部分发；多显示器/高 DPI 的窗口层级细节。
 
 ## 设计边界
@@ -234,4 +232,4 @@ Windows 的托盘菜单、多显示器、高 DPI、锁屏和多显示器层级�
 
 ## 许可
 
-MIT。见 [`LICENSE`](LICENSE)。
+[AGPL-3.0-only](LICENSE)。

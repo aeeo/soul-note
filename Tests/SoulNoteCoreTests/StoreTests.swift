@@ -189,6 +189,114 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: store.storeURL), versionTwo)
     }
 
+    func testRootFieldsRejectNullAndMissingLikeWindows() throws {
+        let cases: [(String, String)] = [
+            ("notes: null", #"{"version":1,"nextId":0,"revision":0,"notes":null}"#),
+            ("nextId: null", #"{"version":1,"nextId":null,"revision":0,"notes":[]}"#),
+            ("revision: null", #"{"version":1,"nextId":0,"revision":null,"notes":[]}"#),
+            ("missing notes", #"{"version":1,"nextId":0,"revision":0}"#),
+            ("missing nextId", #"{"version":1,"revision":0,"notes":[]}"#),
+            ("missing revision", #"{"version":1,"nextId":0,"notes":[]}"#),
+        ]
+        for (label, raw) in cases {
+            let data = Data(raw.utf8)
+            try data.write(to: store.storeURL)
+            XCTAssertThrowsError(try store.load(), label) { error in
+                XCTAssertEqual((error as? NoteError)?.code, "corrupt", label)
+            }
+            XCTAssertThrowsError(try store.create(title: "不能写坏文件"), label) { error in
+                XCTAssertEqual((error as? NoteError)?.code, "corrupt", label)
+            }
+            XCTAssertEqual(try Data(contentsOf: store.storeURL), data, label)
+        }
+    }
+
+    func testUpdateIsOneRevisionTransaction() throws {
+        let created = try store.create(
+            title: "旧标题",
+            body: "旧正文",
+            color: .amber,
+            placement: .desktop
+        )
+        let id = created.note.id
+        let updated = try store.update(
+            id: id,
+            title: "新标题",
+            body: "新正文",
+            color: .rose,
+            placement: .float
+        )
+        XCTAssertEqual(updated.view.revision, created.view.revision + 1)
+        XCTAssertEqual(updated.note.title, "新标题")
+        XCTAssertEqual(updated.note.body, "新正文")
+        XCTAssertEqual(updated.note.color, .rose)
+        XCTAssertEqual(updated.note.placement, .float)
+
+        let before = try store.load()
+        XCTAssertThrowsError(try store.update(
+            id: id,
+            title: String(repeating: "便", count: StoreSchema.maxTitleScalars + 1),
+            color: .sage,
+            placement: .hidden
+        )) { error in
+            XCTAssertEqual((error as? NoteError)?.code, "invalid")
+        }
+        XCTAssertEqual(try store.load(), before)
+
+        _ = try store.setArchived(id: id, archived: true)
+        let archived = try store.load()
+        XCTAssertThrowsError(try store.update(
+            id: id,
+            title: "不能写入",
+            body: "不能写入",
+            color: .sky,
+            placement: .desktop
+        )) { error in
+            XCTAssertEqual((error as? NoteError)?.code, "conflict")
+        }
+        XCTAssertEqual(try store.load(), archived)
+    }
+
+    func testConcurrentArchiveAndUpdateNeverLeavesPartialFields() throws {
+        let iterations = 24
+        for index in 0..<iterations {
+            let originalTitle = "原始标题 \(index)"
+            let created = try store.create(title: originalTitle, body: "原始正文")
+            let id = created.note.id
+            let errors = ErrorBox()
+            let group = DispatchGroup()
+            DispatchQueue.global().async(group: group) {
+                do {
+                    _ = try self.store.update(
+                        id: id,
+                        title: "新标题",
+                        body: "新正文",
+                        color: .rose,
+                        placement: .float
+                    )
+                } catch {
+                    if (error as? NoteError)?.code != "conflict" {
+                        errors.record(error)
+                    }
+                }
+            }
+            DispatchQueue.global().async(group: group) {
+                do {
+                    _ = try self.store.setArchived(id: id, archived: true)
+                } catch {
+                    errors.record(error)
+                }
+            }
+            group.wait()
+            XCTAssertEqual(errors.count, 0)
+            let note = try XCTUnwrap(try store.load().notes.first(where: { $0.id == id }))
+            XCTAssertTrue(note.archived)
+            let allNew = note.title == "新标题" && note.body == "新正文" && note.color == .rose
+            let allOld = note.title == originalTitle && note.body == "原始正文" && note.color == .amber
+            XCTAssertTrue(allNew || allOld, "update 留下了部分字段")
+        }
+    }
+
     func testFileFormatMatchesWindowsShape() throws {
         let created = try store.create(
             title: "共享格式",

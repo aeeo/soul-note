@@ -2,7 +2,7 @@
 name = "soul-note-windows"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "AGPL-3.0-only"
 # 锁定的 tauri 2.13.1 / tauri-build 2.8.1 要求 Rust 1.92。
 rust-version = "1.92"
 description = "SoulNote 的 Windows 实现：Tauri 2 界面、Rust CLI 与本地便签核心"

@@ -35,7 +35,14 @@ fn cli_round_trip_and_error_json() {
     assert_eq!(code, 0);
     assert_eq!(status["ok"], true);
     assert_eq!(status["app"], "space.soul.note");
-    assert_eq!(status["platform"], "win32");
+    let expected_platform = if cfg!(windows) {
+        "win32"
+    } else if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        std::env::consts::OS
+    };
+    assert_eq!(status["platform"], expected_platform);
     assert_eq!(status["counts"]["all"], 0);
 
     let (code, created) = run(
@@ -62,6 +69,7 @@ fn cli_round_trip_and_error_json() {
     assert_eq!(code, 0);
     assert_eq!(listed["notes"].as_array().expect("notes").len(), 1);
     assert_eq!(listed["notes"][0]["id"], id);
+    let before_revision = listed["revision"].as_u64().expect("revision");
 
     let (code, updated) = run(
         &dir,
@@ -70,17 +78,25 @@ fn cli_round_trip_and_error_json() {
             &id.to_string(),
             "--title",
             "改过的标题",
+            "--body",
+            "改过的正文",
             "--color",
             "rose",
+            "--placement",
+            "float",
         ],
     );
     assert_eq!(code, 0);
     assert_eq!(updated["note"]["title"], "改过的标题");
+    assert_eq!(updated["note"]["body"], "改过的正文");
     assert_eq!(updated["note"]["color"], "rose");
+    assert_eq!(updated["note"]["placement"], "float");
+    assert_eq!(updated["revision"], before_revision + 1);
     let (code, got) = run(&dir, &["get", &id.to_string()]);
     assert_eq!(code, 0);
     assert_eq!(got["note"]["title"], "改过的标题");
-    assert!(got.get("counts").is_none());
+    assert_eq!(got["counts"]["all"], 1);
+    assert_eq!(got["counts"]["desktop"], 1);
 
     let (code, cleared) = run(
         &dir,

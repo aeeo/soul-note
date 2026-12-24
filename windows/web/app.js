@@ -10,6 +10,7 @@
   const tauri = window.__TAURI__ || {};
   const invoke = tauri.core && typeof tauri.core.invoke === 'function' ? tauri.core.invoke.bind(tauri.core) : null;
   const listen = tauri.event && typeof tauri.event.listen === 'function' ? tauri.event.listen.bind(tauri.event) : null;
+  const saveGate = window.SoulNoteSaveGate || null;
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -74,6 +75,10 @@
     }
   }
 
+  function isConflict(error) {
+    return Boolean(error && typeof error === 'object' && error.code === 'conflict');
+  }
+
   function timeOnly(timestamp) {
     const date = new Date(timestamp);
     return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
@@ -127,6 +132,8 @@
     state.errorMessage = message;
     $('#fatalText').textContent = message;
     $('#fatalBanner').hidden = false;
+    const discard = $('#fatalDiscard');
+    if (discard) discard.hidden = kind !== 'save' && kind !== 'flush';
   }
 
   function clearError(kind) {
@@ -134,6 +141,8 @@
     state.errorKind = null;
     state.errorMessage = '';
     $('#fatalBanner').hidden = true;
+    const discard = $('#fatalDiscard');
+    if (discard) discard.hidden = true;
   }
 
   function syncSearchUI() {
@@ -453,6 +462,17 @@
           return true;
         } catch (error) {
           state.savingId = null;
+          if (isConflict(error)) {
+            // 外部归档/回收站：无法写入的草稿不能一直留着挡住轮询和后续操作。
+            state.saveErrorId = null;
+            state.dirtyId = null;
+            state.pendingRefresh = false;
+            await refreshFromDisk();
+            showError('这张便签已在外部被归档或移到回收站，未保存的修改没有写入。', 'conflict');
+            showToast('便签已在外部归档或移到回收站，正在显示最新状态');
+            // 草稿已丢弃并载入外部最新状态，这次保存算处理完成，flush 不再误报失败。
+            return true;
+          }
           state.saveErrorId = id;
           if (state.dirtyId == null) state.dirtyId = id;
           showError(`保存失败：${errorText(error)}`, 'save');
@@ -478,7 +498,26 @@
   }
 
   async function ensureSaved() {
-    return saveNow();
+    return flushDraft();
+  }
+
+  /// flush 入口：先等在途保存（含页面刚清掉 dirtyId 但 invoke 还没回来的情况），再决定是否还要保存。
+  async function flushDraft() {
+    if (!saveGate) {
+      if (savePromise) {
+        try {
+          await savePromise;
+        } catch {
+          return false;
+        }
+      }
+      return saveNow();
+    }
+    return saveGate.flushDraft({
+      getSavePromise: () => savePromise,
+      isSaving: () => state.savingId != null,
+      save: saveNow,
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -649,6 +688,30 @@
         await refreshFromDisk({ selectId: id });
       })();
     }).catch(() => {});
+    listen('flush-draft', (event) => {
+      const token = event && event.payload && event.payload.token;
+      if (token == null) return;
+      void (async () => {
+        let ok = false;
+        let message = null;
+        try {
+          ok = await flushDraft();
+          if (!ok) message = state.errorMessage || '草稿未保存';
+        } catch (error) {
+          message = errorText(error);
+        }
+        try {
+          await invoke('report_draft_flush', { token, ok, error: message });
+        } catch {
+          // 主进程按超时处理；页面此时无法再回报。
+        }
+      })();
+    }).catch(() => {});
+    listen('flush-failed', (event) => {
+      const message = (event && event.payload && event.payload.message) || '保存草稿失败';
+      showError(message, state.dirtyId != null || state.savingId != null ? 'save' : 'flush');
+      showToast(message);
+    }).catch(() => {});
   }
 
   async function handleNav(filter) {
@@ -781,8 +844,20 @@
       }
     });
     $('#fatalRetry').addEventListener('click', () => {
-      if (state.errorKind === 'save') void saveNow();
-      else void refreshFromDisk();
+      if (state.errorKind === 'save') {
+        void saveNow();
+        return;
+      }
+      if (state.errorKind === 'conflict' || state.errorKind === 'flush') clearError();
+      void refreshFromDisk();
+    });
+    $('#fatalDiscard').addEventListener('click', () => {
+      const button = $('#fatalDiscard');
+      if (button) button.disabled = true;
+      void invoke('force_quit').catch((error) => {
+        if (button) button.disabled = false;
+        showToast(`强制退出失败：${errorText(error)}`);
+      });
     });
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {

@@ -12,11 +12,11 @@ use crate::model::{
 use crate::store::NoteStore;
 use serde::Serialize;
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
@@ -31,13 +31,19 @@ const DEFAULT_NOTE_WIDTH: f64 = 300.0;
 const DEFAULT_NOTE_HEIGHT: f64 = 280.0;
 const MIN_NOTE_WIDTH: f64 = 260.0;
 const MIN_NOTE_HEIGHT: f64 = 200.0;
+/// 页面保存草稿的最长等待时间；超时不会卡住关闭或退出。
+const FLUSH_TIMEOUT: Duration = Duration::from_millis(3000);
 
 pub struct AppState {
     store: NoteStore,
     last_revision: AtomicU64,
     pending_focus: Mutex<Option<u64>>,
     quitting: AtomicBool,
+    force_exiting: AtomicBool,
     placements: Mutex<HashMap<String, NotePlacement>>,
+    flushing: Mutex<HashSet<String>>,
+    flush_waiters: Mutex<HashMap<u64, mpsc::Sender<FlushAnswer>>>,
+    next_flush_token: AtomicU64,
 }
 
 impl AppState {
@@ -48,9 +54,19 @@ impl AppState {
             last_revision: AtomicU64::new(revision),
             pending_focus: Mutex::new(None),
             quitting: AtomicBool::new(false),
+            force_exiting: AtomicBool::new(false),
             placements: Mutex::new(HashMap::new()),
+            flushing: Mutex::new(HashSet::new()),
+            flush_waiters: Mutex::new(HashMap::new()),
+            next_flush_token: AtomicU64::new(1),
         }
     }
+}
+
+#[derive(Debug, Clone)]
+struct FlushAnswer {
+    ok: bool,
+    error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -95,6 +111,63 @@ fn emit_changed(app: &AppHandle, state: &AppState, view: &StoreView, source: &st
             source: source.to_string(),
         },
     );
+}
+
+fn claim_flush(state: &AppState, label: &str) -> bool {
+    state.flushing.lock().unwrap().insert(label.to_string())
+}
+
+fn release_flush(state: &AppState, label: &str) {
+    state.flushing.lock().unwrap().remove(label);
+}
+
+/// 通知给定窗口的页面立即保存草稿，并在总时限内等待所有页面回报。
+fn flush_windows(app: &AppHandle, labels: &[String]) -> Vec<String> {
+    let state = app.state::<AppState>();
+    let mut receivers = Vec::new();
+    let mut failures = Vec::new();
+    for label in labels {
+        if app.get_webview_window(label.as_str()).is_none() {
+            continue;
+        }
+        let token = state.next_flush_token.fetch_add(1, Ordering::SeqCst);
+        let (sender, receiver) = mpsc::channel::<FlushAnswer>();
+        state.flush_waiters.lock().unwrap().insert(token, sender);
+        if let Err(error) = app.emit_to(label.as_str(), "flush-draft", json!({ "token": token })) {
+            state.flush_waiters.lock().unwrap().remove(&token);
+            failures.push(format!("{label}：无法通知页面保存草稿（{error}）"));
+            continue;
+        }
+        receivers.push((label.clone(), token, receiver));
+    }
+    let deadline = Instant::now() + FLUSH_TIMEOUT;
+    for (label, token, receiver) in receivers {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match receiver.recv_timeout(remaining) {
+            Ok(answer) if answer.ok => {}
+            Ok(answer) => failures.push(format!(
+                "{label}：{}",
+                answer
+                    .error
+                    .unwrap_or_else(|| "页面报告保存失败".to_string())
+            )),
+            Err(_) => {
+                state.flush_waiters.lock().unwrap().remove(&token);
+                failures.push(format!("{label}：等待页面保存草稿超时"));
+            }
+        }
+    }
+    failures
+}
+
+fn report_window_failure(app: &AppHandle, message: &str) {
+    eprintln!("[soul-note] {message}");
+    show_manager_window(app);
+    let _ = app.emit_to(MANAGER_LABEL, "flush-failed", json!({ "message": message }));
+}
+
+fn report_flush_failure(app: &AppHandle, failures: &[String]) {
+    report_window_failure(app, &format!("保存草稿失败：{}", failures.join("；")));
 }
 
 fn note_label(id: u64) -> String {
@@ -292,6 +365,30 @@ fn open_manager(app: AppHandle, note_id: Option<u64>) {
     open_manager_window(&app, note_id);
 }
 
+#[tauri::command]
+fn report_draft_flush(state: State<'_, AppState>, token: u64, ok: bool, error: Option<String>) {
+    if let Some(sender) = state.flush_waiters.lock().unwrap().remove(&token) {
+        let _ = sender.send(FlushAnswer { ok, error });
+    }
+}
+
+/// 保存一直失败或页面不回应的明确出口：放弃未保存草稿并直接退出。
+fn force_quit_now(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.force_exiting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    state.quitting.store(true, Ordering::SeqCst);
+    state.flushing.lock().unwrap().clear();
+    state.flush_waiters.lock().unwrap().clear();
+    app.exit(0);
+}
+
+#[tauri::command]
+fn force_quit(app: AppHandle) {
+    force_quit_now(&app);
+}
+
 /* ------------------------------------------------------------------ */
 /* window lifecycle                                                    */
 /* ------------------------------------------------------------------ */
@@ -411,20 +508,51 @@ fn attach_note_events(app: &AppHandle, window: &WebviewWindow, note_id: u64) {
                 }
             }
         }
-        WindowEvent::CloseRequested { .. } => {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
             let state = handle.state::<AppState>();
-            if !state.quitting.load(Ordering::SeqCst) {
-                if let Ok(note) = state.store.get(note_id) {
-                    if note.is_active() && note.placement != NotePlacement::Hidden {
-                        if let Ok((_, view)) =
-                            state.store.set_placement(note_id, NotePlacement::Hidden)
-                        {
-                            emit_changed(&handle, state.inner(), &view, "window-close");
+            if state.quitting.load(Ordering::SeqCst) {
+                return;
+            }
+            if !claim_flush(&state, &label) {
+                return;
+            }
+            let app_for_thread = handle.clone();
+            let window_for_thread = window_for_event.clone();
+            let flush_label = label.clone();
+            thread::spawn(move || {
+                let failures = flush_windows(&app_for_thread, std::slice::from_ref(&flush_label));
+                let state = app_for_thread.state::<AppState>();
+                release_flush(&state, &flush_label);
+                if state.quitting.load(Ordering::SeqCst) {
+                    return;
+                }
+                if !failures.is_empty() {
+                    report_flush_failure(&app_for_thread, &failures);
+                    return;
+                }
+                let may_close = match state.store.get(note_id) {
+                    Ok(note) if note.is_active() && note.placement != NotePlacement::Hidden => {
+                        match state.store.set_placement(note_id, NotePlacement::Hidden) {
+                            Ok((_, view)) => {
+                                emit_changed(&app_for_thread, state.inner(), &view, "window-close");
+                                true
+                            }
+                            Err(error) => {
+                                report_window_failure(
+                                    &app_for_thread,
+                                    &format!("关闭便签失败：更新显示位置失败（{}）", error.message),
+                                );
+                                false
+                            }
                         }
                     }
+                    _ => true,
+                };
+                if may_close {
+                    let _ = window_for_thread.destroy();
                 }
-            }
-            state.placements.lock().unwrap().remove(&label);
+            });
         }
         WindowEvent::Destroyed => {
             let state = handle.state::<AppState>();
@@ -589,7 +717,8 @@ fn start_sync_thread(app: &AppHandle) {
         thread::sleep(Duration::from_millis(500));
         let state = handle.state::<AppState>();
         if state.quitting.load(Ordering::SeqCst) {
-            return;
+            // 退出被保存失败中止时会恢复 quitting；同步线程不能永久退出。
+            continue;
         }
         match state.store.load() {
             Ok(store) => {
@@ -634,6 +763,29 @@ fn running_note_count(state: &AppState) -> usize {
         .unwrap_or(0)
 }
 
+/// 托盘退出：先让所有页面保存草稿，全部成功后才退出；失败或超时则留在应用内并提示。
+fn begin_quit(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.quitting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        let labels: Vec<String> = app.webview_windows().keys().cloned().collect();
+        let failures = flush_windows(&app, &labels);
+        if failures.is_empty() {
+            app.exit(0);
+            return;
+        }
+        let state = app.state::<AppState>();
+        if state.force_exiting.load(Ordering::SeqCst) {
+            return;
+        }
+        state.quitting.store(false, Ordering::SeqCst);
+        report_flush_failure(&app, &failures);
+    });
+}
+
 /* ------------------------------------------------------------------ */
 /* entry                                                               */
 /* ------------------------------------------------------------------ */
@@ -651,7 +803,9 @@ pub fn run(_args: Vec<String>) {
             trash_note,
             restore_note,
             delete_note,
-            open_manager
+            open_manager,
+            report_draft_flush,
+            force_quit
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -664,13 +818,33 @@ pub fn run(_args: Vec<String>) {
             if let Some(manager) = app.get_webview_window(MANAGER_LABEL) {
                 let _ = manager.center();
                 let manager_for_close = manager.clone();
+                let app_for_close = handle.clone();
                 manager.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
                         let state = manager_for_close.state::<AppState>();
-                        if !state.quitting.load(Ordering::SeqCst) {
-                            api.prevent_close();
-                            let _ = manager_for_close.hide();
+                        if state.quitting.load(Ordering::SeqCst) {
+                            return;
                         }
+                        if !claim_flush(&state, MANAGER_LABEL) {
+                            return;
+                        }
+                        let app_for_thread = app_for_close.clone();
+                        let window_for_thread = manager_for_close.clone();
+                        thread::spawn(move || {
+                            let failures =
+                                flush_windows(&app_for_thread, &[MANAGER_LABEL.to_string()]);
+                            let state = app_for_thread.state::<AppState>();
+                            release_flush(&state, MANAGER_LABEL);
+                            if state.quitting.load(Ordering::SeqCst) {
+                                return;
+                            }
+                            if failures.is_empty() {
+                                let _ = window_for_thread.hide();
+                            } else {
+                                report_flush_failure(&app_for_thread, &failures);
+                            }
+                        });
                     }
                 });
             }
@@ -681,8 +855,20 @@ pub fn run(_args: Vec<String>) {
                 MenuItem::with_id(&handle, "manager", "打开管理器", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(&handle)?;
             let quit_item = MenuItem::with_id(&handle, "quit", "退出", true, None::<&str>)?;
-            let menu =
-                Menu::with_items(&handle, &[&new_item, &manager_item, &separator, &quit_item])?;
+            let force_separator = PredefinedMenuItem::separator(&handle)?;
+            let force_quit_item =
+                MenuItem::with_id(&handle, "force-quit", "放弃草稿并退出", true, None::<&str>)?;
+            let menu = Menu::with_items(
+                &handle,
+                &[
+                    &new_item,
+                    &manager_item,
+                    &separator,
+                    &quit_item,
+                    &force_separator,
+                    &force_quit_item,
+                ],
+            )?;
 
             TrayIconBuilder::with_id(TRAY_ID)
                 .icon(tauri::include_image!("../Resources/AppIcon-32.png"))
@@ -692,11 +878,8 @@ pub fn run(_args: Vec<String>) {
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "new" => create_note_from_tray(app),
                     "manager" => show_manager_window(app),
-                    "quit" => {
-                        let state = app.state::<AppState>();
-                        state.quitting.store(true, Ordering::SeqCst);
-                        app.exit(0);
-                    }
+                    "quit" => begin_quit(app),
+                    "force-quit" => force_quit_now(app),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
