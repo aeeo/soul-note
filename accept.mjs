@@ -6,6 +6,7 @@
  * 记录协议为 v1，与仓库验收约定一致。Windows 的托盘/多显示器/高 DPI 仍留在
  * manual 里，不由自动化冒充通过。
  */
+import { once } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -672,6 +673,7 @@ const checks = [
       stdio: 'ignore',
       windowsHide: false,
     });
+    await once(child, 'spawn');
     let managerDevtools = null;
     let noteDevtools = null;
     try {

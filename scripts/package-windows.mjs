@@ -219,9 +219,11 @@ for (const binary of binaries) {
 }
 fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(stage, 'LICENSE'));
 
-const validationDir = path.join(ROOT, '.cache/package-validation');
-fs.rmSync(validationDir, { recursive: true, force: true });
-fs.mkdirSync(validationDir, { recursive: true });
+fs.mkdirSync(path.join(ROOT, '.cache'), { recursive: true });
+const validationDir = fs.mkdtempSync(path.join(ROOT, '.cache/package-validation-'));
+// fail() 直接退出时不会执行 finally，退出前也要同步清理本轮校验目录。
+const cleanupValidation = () => fs.rmSync(validationDir, { recursive: true, force: true });
+process.once('exit', cleanupValidation);
 const validationEnv = {
   ...process.env,
   SOUL_NOTE_DATA_DIR: validationDir,
@@ -275,7 +277,8 @@ const expectedTools = [
 if (toolNames.join(',') !== expectedTools.join(',')) {
   fail(`MCP 工具清单不符：${toolNames.join(',')}`);
 }
-fs.rmSync(validationDir, { recursive: true, force: true });
+process.off('exit', cleanupValidation);
+cleanupValidation();
 
 const readme = `SoulNote ${VERSION} — Windows x64 便携版（未签名预览）
 ============================================================
